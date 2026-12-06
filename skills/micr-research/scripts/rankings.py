@@ -22,6 +22,7 @@ from provider_benchmarks import benchmark
 
 REFERENCES = Path(__file__).resolve().parents[1] / "references"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "research-skill"
+DAY = timedelta(days=1)
 WEEK = timedelta(days=7)
 # Templates are local code. Rankings downloads contain measurements only.
 AA_SEARCH = [
@@ -199,9 +200,9 @@ def aa_table(raw):
 
 def benchmark_snapshot(offline, needle):
     if needle:
-        source, filename, parse, fetch = "NEEDLE", "needle-results.json", needle_table, fetch_needle
+        source, filename, parse, fetch, interval = "NEEDLE", "needle-results.json", needle_table, fetch_needle, DAY
     else:
-        source, filename, parse, fetch = "AA", "search-rankings.json", aa_table, fetch_rankings
+        source, filename, parse, fetch, interval = "AA", "search-rankings.json", aa_table, fetch_rankings, WEEK
     cache = CACHE / (source.lower() + ".json")
 
     candidates = []
@@ -214,8 +215,8 @@ def benchmark_snapshot(offline, needle):
     if not candidates:
         raise ValueError(f"No readable {source} rankings. Reinstall the bundled snapshot.")
     as_of, cached, table = max(candidates, key=lambda item: item[:2])
-    if (offline or datetime.now(timezone.utc).date() - as_of < WEEK
-            or (cached and recently_written(cache, WEEK)) or not permit_refresh(cache)):
+    if (offline or datetime.now(timezone.utc).date() - as_of < interval
+            or (cached and recently_written(cache, interval)) or not permit_refresh(cache)):
         return table
     try:
         raw = fetch()

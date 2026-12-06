@@ -4,7 +4,7 @@ From the skill directory run `python3 scripts/rankings.py CATEGORY` (on Windows,
 
 - `search`, `news` and `papers` use NEEDLE's seven-day Overall, News and Scholar scores respectively. Higher share of the benchmark ceiling ranks first. Output shows the benchmark date for that metric. Only matching web search modes receive a score. When the request explicitly requires a publisher's news feed or a dedicated paper index, use the corresponding native vertical directly. [NEEDLE results](https://keenableai.github.io/needle/results/) · [Search adapters](https://github.com/keenableai/needle/tree/main/src/needle/shared/search)
 - `deep-search` uses [Artificial Analysis DeepSearchQA](https://artificialanalysis.ai/agents/search-api) to rank multi-step searches. `deep-research` covers finished research jobs. Images, extraction and finished jobs use their own measurements and defaults.
-- The first relevant lookup after seven days checks the public benchmark feed. Failed refreshes retain the last usable snapshot and retry after an hour. `--offline` uses the bundled or cached data. Cache files live under `$XDG_CACHE_HOME/research-skill` or `~/.cache/research-skill`.
+- The first relevant lookup checks NEEDLE daily (after 24 hours) and Artificial Analysis weekly (after seven days). Failed refreshes retain the last usable snapshot and retry after an hour. `--offline` uses the bundled or cached data. Cache files live under `$XDG_CACHE_HOME/research-skill` or `~/.cache/research-skill`.
 - Bundled NEEDLE scores come from the [results feed](https://keenableai.github.io/needle/results.json) by Styskin, Petri and Gusev, distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The command selects the matching metric and displays its share as a percentage.
 
 ## Codex sessions using ranked web providers
@@ -32,7 +32,7 @@ Use a supported executable name or the provider names Brave (`bx`), Tavily (`tvl
 
 ### Official search CLI coverage
 
-Search, news and paper discovery accept the verified search commands below in addition to Brave, Tavily, Linkup, Keenable, Parallel, Context.dev and Firecrawl. Users install and authenticate each provider's own CLI. NEEDLE's weekly feed supplies scores for the matching modes.
+Search, news and paper discovery accept the verified search commands below in addition to Brave, Tavily, Linkup, Keenable, Parallel, Context.dev and Firecrawl. Users install and authenticate each provider's own CLI. NEEDLE's seven-day feed supplies scores for the matching modes.
 
 | Provider | Executable and search operation |
 | --- | --- |
