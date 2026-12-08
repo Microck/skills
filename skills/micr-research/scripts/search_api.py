@@ -8,6 +8,8 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from credits import record_passive
+
 # Fixed destinations keep benchmark feeds and query text out of auth routing.
 EXA = ("EXA_API_KEY", "https://api.exa.ai/search", "x-api-key", "")
 MODES = {
@@ -84,6 +86,14 @@ def main():
         parser.exit(1, f"{args.mode} request failed ({type(error).__name__}).\n")
     if not isinstance(payload, dict) or payload.get("error"):
         parser.exit(1, f"{args.mode} returned an invalid or error response.\n")
+    balance = (payload.get("meta") or {}).get("api_balance") if args.mode == "kagi" else None
+    if isinstance(balance, (int, float)):
+        # Kagi has no balance endpoint, but every search reports the balance.
+        # Saving it lets rankings move an empty account last at no extra cost.
+        try:
+            record_passive("kagi", float(balance), "usd")
+        except OSError:
+            pass
     print(json.dumps(payload, ensure_ascii=False))
 
 

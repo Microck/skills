@@ -75,17 +75,54 @@ The bundled rates use ordinary single-page Markdown extraction, checked November
 | parallel-cli | 1.00 | Extract per 1,000 URLs. [Pricing](https://docs.parallel.ai/resources/pricing.md) |
 | tvly | Unknown | Basic extraction is quoted per five successful URLs. Set the effective rate for your single-URL requests. [Billing](https://docs.tavily.com/documentation/api-credits.md) |
 
-For account-specific rates, set `RESEARCH_EXTRACT_PRICES` to the path of a JSON file like `{"firecrawl": 0.99, "keenable": 0}`. Keys are hosted CLI names. Omitted keys keep published rates. Use zero only while your available allowance covers those calls. The preflight reads the file locally and accepts no credentials. A publisher can update the public estimates with the optional `extract_usd_per_1000` map in its rankings feed.
+For account-specific rates, add an `extract_usd_per_1000` map to `~/.config/micr-research/config.json` (or `$XDG_CONFIG_HOME/micr-research/config.json`), for example `{"extract_usd_per_1000": {"firecrawl": 0.99}}`. Keys are hosted CLI names. Omitted keys keep published rates. The config holds no credentials. A publisher can update the public estimates with the optional `extract_usd_per_1000` map in its rankings feed.
+
+## Credit-aware ranking
+
+Before ranking, the preflight reads the account balance of each installed provider that offers a free, read-only balance check. Results are cached for an hour in `credits.json`, so only the first lookup of the hour waits for them. The check uses the provider's own CLI login or the same API key as its search route.
+
+- **Expiring credits cost nothing extra.** When a provider reports credits that expire at the end of a billing period, extraction prices it at $0 while more than 5% of the allowance remains and the reset date has not passed. Among several accounts at $0, the one with the largest share left goes first, which spreads parallel work across them. The benchmark rule still applies: an unbenchmarked provider with free credits stays below reliable ones.
+- **Empty accounts go last** in every category, because their requests would fail. Search, news and papers otherwise keep their quality order.
+- **Unknown is never free or empty.** A failed or missing balance check leaves the published price and position unchanged, and a failure is retried after an hour.
+
+| Provider | Balance source | Expiring part reported |
+| --- | --- | --- |
+| firecrawl | `firecrawl credit-usage --json` | Yes: `planCredits` until `billingPeriodEnd` |
+| tvly | `GET https://api.tavily.com/usage` (`TAVILY_API_KEY`) | Yes: `plan_limit - plan_usage` |
+| context-dev | `GET https://api.context.dev/v1/org/usage` (`CONTEXT_DEV_API_KEY`) | Yes: credits until `next_refill` |
+| bing (SearchAPI) | `GET https://www.searchapi.io/api/v1/me` (`SEARCHAPI_API_KEY`) | Yes: `monthly_allowance - current_month_usage` |
+| exa | `GET https://admin-api.exa.ai/team-management/credits` (`EXA_SERVICE_KEY`, a service key Exa enables on request) | Yes: `expiring_credits` |
+| keenable | `keenable status --json` | No, one USD balance |
+| parallel-cli | `parallel-cli balance --json get` (needs `parallel-cli login`) | No, one USD balance |
+| linkup | `GET https://api.linkup.so/v1/credits/balance` (`LINKUP_API_KEY`) | No, one USD balance |
+| you | `GET https://api.you.com/v1/billing/account_balance` (`YOU_API_KEY`) | No, one USD balance |
+| google (Serper) | `GET https://google.serper.dev/account` (`SERPER_API_KEY`, undocumented) | No, one credit balance |
+| kagi | `meta.api_balance` saved from each search the bundled helper runs | No, one USD balance |
+
+Brave reports usage only with a separate admin key, and TinyFish's wallet rates price Hobby searches at $0 whatever the balance, so neither is checked. Perplexity, Octen, Seltz and Jina publish no balance endpoint.
+
+## Local transcription models
+
+`python3 scripts/rankings.py transcribe [--languages en,es]` ranks local speech-to-text models from [transcribe.cpp's release catalog](https://github.com/handy-computer/transcribe.cpp/releases/latest/download/catalog.db) by FLEURS word error rate in the requested languages, and shows independent [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard) results beside it. Languages default to the saved ones, then the system locale plus English. `--default MODEL` saves an installed model as the user's default. Both sources refresh weekly; [Media](media.md#local-transcription-preferred) explains how to use the output.
+
+## Notices
+
+`python3 scripts/configure.py notice` and every ranking command print at most one pending notice to stderr, as Markdown between two marker lines. SKILL.md has agents run `configure.py notice` when the skill loads:
+
+```text
+NOTICE [id]
+**micr-research:** <message for the user>
+END NOTICE
+```
+
+- `setup`: shown until the user runs setup, when [`configure.py`](setup.md) finds an area with nothing installed.
+- `stt:MODEL`: the user has saved a default transcription model, a ranked model makes at least 5% fewer errors in their languages, and no Open ASR Leaderboard number shared by both models says otherwise. Set `"check_updates": false` in the config's `transcription` section to stop this check.
+
+Each notice ID appears once, and no notice follows another within 24 hours. The ledger is `notices.json` in the cache directory.
 
 ## Check installed tools
 
-Run this manually when auditing or setting up a machine (not during ordinary lookups):
-
-```sh
-python3 scripts/rankings.py check
-```
-
-It prints a `[x]` / `[ ]` checklist of all supported ranked CLIs, API-only search environment variables (presence only, never values), and specialist tools (extraction, GitHub, media/transcription, and Kagi). It makes no network requests.
+`python3 scripts/configure.py` reports every area micr-research uses, which tools are installed and how to set up the rest, as JSON. It makes no network requests and reads no credentials. [Setup](setup.md) explains how to act on it.
 
 ## Reproduce a comparison
 

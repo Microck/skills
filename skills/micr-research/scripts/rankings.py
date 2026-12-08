@@ -11,7 +11,6 @@ import shlex
 import shutil
 import sys
 import subprocess
-import tempfile
 from urllib.parse import urlsplit
 from http.client import HTTPException
 import urllib.request
@@ -19,9 +18,12 @@ import urllib.request
 from search_api import MODES as API_MODES, credential_for
 from aa_rankings import fetch_rankings
 from provider_benchmarks import benchmark
+import configure
+import credits
+from state import CACHE, load_config, permit_refresh, read_json, recently_written, store, update_config
+import transcription
 
 REFERENCES = Path(__file__).resolve().parents[1] / "references"
-CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "research-skill"
 DAY = timedelta(days=1)
 WEEK = timedelta(days=7)
 # Templates are local code. Rankings downloads contain measurements only.
@@ -101,25 +103,6 @@ ROUTES = {
 }
 
 
-def read_json(path):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (ValueError, OSError):
-        return None
-
-
-def store(path, payload):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False, encoding="utf-8") as handle:
-        temporary = Path(handle.name)
-        try:
-            json.dump(payload, handle, allow_nan=False)
-            handle.close()
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
-
-
 def observation_date(record):
     return date.fromisoformat(record["as_of"])
 
@@ -134,28 +117,6 @@ def valid_aa(data):
             for row in data["rows"].values())
     except (TypeError, ValueError, KeyError, AttributeError):
         return False
-
-
-def recently_written(path, interval):
-    try:
-        stamp = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
-    except FileNotFoundError:
-        return False
-    return datetime.now(timezone.utc) - stamp < interval
-
-
-def permit_refresh(cache):
-    # Avoid repeatedly delaying preflight on a network outage. The timestamp
-    # records an attempt, independently of the last usable measurement.
-    attempt = cache.with_suffix(".attempt")
-    if recently_written(attempt, timedelta(hours=1)):
-        return False
-    try:
-        attempt.parent.mkdir(parents=True, exist_ok=True)
-        attempt.touch()
-    except OSError:
-        pass
-    return True
 
 
 def needle_table(feed):
@@ -273,15 +234,10 @@ def validate_extract_prices(prices):
 
 
 def extract_prices(public):
-    prices = public.get("extract_usd_per_1000", {})
-    configured = os.environ.get("RESEARCH_EXTRACT_PRICES")
-    if not configured:
-        return prices, {}
-    overrides = read_json(Path(configured).expanduser())
-    if overrides is None:
-        raise ValueError("RESEARCH_EXTRACT_PRICES must point to a readable JSON price map.")
+    """Published rates, plus account-specific rates saved in the user config."""
+    overrides = load_config().get("extract_usd_per_1000", {})
     validate_extract_prices(overrides)
-    return prices, overrides
+    return public.get("extract_usd_per_1000", {}), overrides
 
 
 def validate_scores(data):
@@ -391,7 +347,7 @@ def preferred_search_provider(selections):
     return first[1] if first and first[0][0] == 0 else None
 
 
-def extract_priority(provider, row, price, price_basis):
+def extract_priority(provider, row, price, price_basis, free_share=0.0):
     if provider == "scrapling":
         return (3,), "local fallback"
     passed, total = (row["passed"], row["total"]) if row else (0, 0)
@@ -401,12 +357,15 @@ def extract_priority(provider, row, price, price_basis):
         if price is None:
             return (1, -rate), price_note
         cost = price / rate
-        return (0, cost), f"{price_note}, est. ${cost:g}/1k usable pages"
+        # Among equal costs (in practice, several accounts with expiring credits
+        # at $0), the account with the largest share left goes first.
+        return (0, cost, -free_share), f"{price_note}, est. ${cost:g}/1k usable pages"
     return (2, -rate), f"{price_note}, limited reliability evidence"
 
 
 def ranked_routes(category, installed, offline, selections):
     routes = [route for route in ROUTES[category] if route[0] in installed]
+    accounts = credits.balances({route[0]: installed[route[0]] for route in routes}, offline)
     ranked = []
     if category in NEEDLE_METRICS:
         data = benchmark_snapshot(offline, needle=True)
@@ -447,88 +406,38 @@ def ranked_routes(category, installed, offline, selections):
             if category == "extract":
                 price = overrides.get(provider, prices.get(provider))
                 basis = "account" if provider in overrides else "published"
-                key, note = extract_priority(provider, row, price, basis)
+                balance, share = accounts.get(provider), 0.0
+                if balance and credits.is_free(balance):
+                    # Credits that expire unused cost nothing extra to spend now.
+                    price, basis, share = 0, "expiring-credit", credits.free_share(balance)
+                key, note = extract_priority(provider, row, price, basis, share)
                 evidence = f"{evidence}, {note}"
+                if balance:
+                    evidence = f"{evidence}, {credits.describe(balance)}"
             elif row:
                 key = (0, -row["passed"] / row["total"])
             else:
                 key, evidence = (1, 0), "unscored; default order"
             ranked.append((key, provider, command, evidence))
         if category == "extract":
-            costs = [key[1] for key, *_ in ranked if key[0] == 0]
+            costs = [key[1:] for key, *_ in ranked if key[0] == 0]
             if len(costs) != len(set(costs)):
                 reserved = preferred_search_provider(selections)
                 # The stable price sort below retains this order on an exact tie.
                 ranked.sort(key=lambda item: item[0][0] == 0 and item[1] == reserved)
+    def exhausted(provider):
+        return provider in accounts and credits.is_exhausted(accounts[provider])
+
     seen = set()
-    for key, provider, command, evidence in sorted(ranked, key=lambda item: item[0]):
+    # An account with nothing left to spend would fail, so it goes last in every
+    # category. Quality and price order the rest unchanged.
+    for key, provider, command, evidence in sorted(ranked, key=lambda item: (exhausted(item[1]), item[0])):
         family = MODE_FAMILY.get(provider, provider)
         if family not in seen:
             seen.add(family)
+            if exhausted(provider) and category != "extract":
+                evidence = f"{evidence}, {credits.describe(accounts[provider])}"
             yield key, provider, command, evidence
-
-
-SPECIALIST_TOOLS = (
-    ("Extraction & parsing", (
-        ("scrapling", "local web extraction fallback"),
-        ("defuddle", "local HTML article parser"),
-        ("markit", "PDF/document to Markdown conversion"),
-        ("curl", "raw HTML/metadata inspection"),
-    )),
-    ("GitHub", (
-        ("gh", "GitHub code/repo search and file API"),
-        ("gitquarry", "GitHub repo discovery, tree and code search"),
-    )),
-    ("Media, video & transcription", (
-        ("yt-dlp", "YouTube captions and audio extraction"),
-        ("youtube_transcript_api", "alternative YouTube caption client"),
-        ("gemini-api", "visual YouTube/video analysis, transcription, deep research"),
-        ("transcribe-cli", "local transcribe.cpp runtime (Parakeet Ultra needs a separate GGUF model)"),
-        ("parakeet-mlx", "local Parakeet TDT 0.6B v3 transcription (Apple Silicon)"),
-        ("chough", "local Parakeet TDT 0.6B v3 transcription (CPU ONNX)"),
-        ("whisper-cli", "local whisper.cpp transcription (99 languages)"),
-        ("whisper", "local OpenAI Whisper transcription (99 languages)"),
-    )),
-    ("Other specialist CLIs", (
-        ("kagi", "Kagi subscriber search, summarize, ask-page, translate"),
-        ("reddit", "Reddit read-only CLI (reddit-cli; live OAuth or Arctic Shift archive)"),
-    )),
-)
-
-
-def print_checklist():
-    """Print a manual local checklist of supported tools and API env vars (no network calls)."""
-    cli_categories = {}
-    for category, rows in ROUTES.items():
-        for row in rows:
-            name = row[0]
-            if name not in API_MODES and name != "scrapling":
-                cats = cli_categories.setdefault(name, [])
-                if category not in cats:
-                    cats.append(category)
-
-    def cli_line(name, detail):
-        path = shutil.which(name)
-        if not path:
-            return f"- [ ] `{name}` - {detail}"
-        if not matches_search_cli(name, path):
-            return f"- [ ] `{name}` - {detail} (incompatible executable on PATH)"
-        return f"- [x] `{name}` - {detail}"
-
-    print("## Ranked provider CLIs")
-    for name, categories in cli_categories.items():
-        print(cli_line(name, ", ".join(categories)))
-
-    print("\n## API-only search modes (env var present)")
-    for mode, (env_var, *_) in API_MODES.items():
-        mark = "x" if credential_for(mode) else " "
-        print(f"- [{mark}] `{mode}` (`{env_var}`)")
-
-    for heading, tools in SPECIALIST_TOOLS:
-        print(f"\n## {heading}")
-        for name, detail in tools:
-            print(cli_line(name, detail))
-
 
 
 def main():
@@ -536,14 +445,19 @@ def main():
     parser.add_argument("--offline", action="store_true", help="Use saved rankings without checking public feeds.")
     parser.add_argument("--only", metavar="CATEGORY=NAME,...", action="append", default=[],
                         help="Limit a category to these providers for this task. Repeat for other categories.")
-    parser.add_argument("action", choices=[*ROUTES, "benchmark", "check"])
+    parser.add_argument("--languages", metavar="CODES",
+                        help="transcribe: comma-separated language codes such as en,es (default: saved, else locale)")
+    parser.add_argument("--default", metavar="MODEL", help="transcribe: save MODEL as your default local model")
+    parser.add_argument("action", choices=[*ROUTES, "transcribe", "benchmark"])
     parser.add_argument("category", nargs="?", choices=["extract", "images"])
     args = parser.parse_args()
-    if args.action == "check":
+    if (args.languages or args.default) and args.action != "transcribe":
+        parser.error("--languages and --default apply to `transcribe` only.")
+    config = load_config()
+    if args.action == "transcribe":
         if args.category or args.only:
-            parser.error("`check` takes no category or --only filters.")
-        print_checklist()
-        return 0
+            parser.error("`transcribe` takes no category or --only filters.")
+        return transcribe_models(args, config)
     if (args.action == "benchmark") != bool(args.category):
         parser.error("Use a category alone, or benchmark extract / benchmark images.")
     category = args.category or args.action
@@ -559,6 +473,7 @@ def main():
     if not installed:
         qualifier = "selected" if selected else "supported"
         print(f"No {qualifier} provider available for {category}.", file=sys.stderr)
+        configure.show_notices(config, args.offline)  # The users who most need setup land here.
         return 1
     if args.action == "benchmark":
         if args.offline:
@@ -575,6 +490,30 @@ def main():
     for rank, (_, provider, command, evidence) in enumerate(ranked_routes(category, installed, args.offline, selections), start=1):
         executable = shlex.quote(installed[provider]) if provider in API_MODES else provider
         print(f"{rank}. {executable} {command}  [{evidence}]")
+    sys.stdout.flush()  # Keep the notice after the list when both streams share a terminal.
+    configure.show_notices(config, args.offline)
+    return 0
+
+
+def transcribe_models(args, config):
+    """Rank local transcription models, or save one as the default."""
+    transcription.refresh(args.offline)
+    settings = config.get("transcription") or {}
+    if args.languages:
+        languages = [code.strip().lower() for code in args.languages.split(",") if code.strip()]
+    else:
+        languages = settings.get("languages") or transcription.default_languages()
+    if not args.default:
+        transcription.print_ranking(languages, settings.get("model"))
+        return 0
+    chosen = next((m for m in transcription.rank(languages) if m["variant"] == args.default), None)
+    if chosen is None:
+        raise ValueError(f"{args.default} is not a ranked model for {', '.join(languages)} on this machine.")
+    if not chosen["installed"]:
+        raise ValueError(f"Install {args.default} first:\n  curl -fL --create-dirs -o {chosen['path']} {chosen['url']}")
+    update_config("transcription", {"model": chosen["variant"], "quant": chosen["quant"],
+                                    "path": chosen["path"], "languages": languages})
+    print(f"Saved {chosen['variant']} ({chosen['quant']}) as your default transcription model.")
     return 0
 
 

@@ -82,35 +82,29 @@ When captions are genuinely absent (or for local audio/video recordings), transc
 
 ### Local transcription (preferred)
 
-1. **Local Parakeet transcription for the 25 supported European languages.** Choose a runtime with a matching local model.
-   - **Parakeet Ultra GGUF** with [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/blob/main/docs/models/parakeet-ultra.md): set `MODEL` to the installed Ultra GGUF path. Convert the input to 16 kHz mono WAV and request token timestamps when timing matters.
-     ```bash
-     ffmpeg -i "$WORK/audio.mp3" -ar 16000 -ac 1 -c:a pcm_s16le "$WORK/audio.wav"
-     transcribe-cli -m "$MODEL" --timestamps token "$WORK/audio.wav"
-     ```
-   - **Apple Silicon (`parakeet-mlx`):**
-     ```bash
-     parakeet-mlx "$WORK/audio.mp3" --output-format srt   # txt, srt, vtt, json, or all; add --highlight-words for word timestamps
-     ```
-   - **Linux / Windows / Intel Mac CPU (ONNX via `chough` or `onnx-asr`):**
-     ```bash
-     chough -f vtt -o "$WORK/transcript.vtt" "$WORK/audio.mp3"   # supports text, json, vtt; accepts video files directly
-     ```
-2. **Broader language coverage (99 languages), heavy accents, or when Parakeet is not installed:** Fall back to Whisper (`whisper-cli` from `whisper.cpp`, `faster-whisper` on CUDA, or OpenAI `whisper`):
-   ```bash
-   yt-dlp -f ba -x --audio-format mp3 -o "$WORK/audio.%(ext)s" "$URL"
-   whisper "$WORK/audio.mp3" --model turbo --output_format txt --output_dir "$WORK"
-   ```
-   Pass a known language with `--language`; use `json` or `srt` output to preserve segment timestamps. On GPU servers running large open-weight ASR checkpoints, **SOV-Transcribe-1** (Apache 2.0, 7 languages), **Voxtral Small**, and **Nemotron 3.5 Transcribe** currently lead open-weight accuracy benchmarks.
+Every local model runs on one runtime, [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), through the bundled `scripts/transcribe.py`. Rank the models for the audio's language on this machine:
+
+```bash
+python3 scripts/rankings.py transcribe --languages es
+```
+
+Each entry lists the model, its quantisation and size, the evidence, a `run:` command and, when the file is missing, an `install:` command. If the first line starts with `runtime:`, run it once to create the runtime venv. Then:
+
+1. Use the user's saved default (marked `your default`) when it supports the language. Otherwise use the highest-ranked model marked `installed`.
+2. If no listed model is installed, tell the user which model you would download and its size, and run its `install:` command once they agree. Save a model as the default only when the user asks: `python3 scripts/rankings.py transcribe --languages en,es --default MODEL`.
+3. Run the printed `run:` command with the audio's real language code. `--format srt` or `--format json` keeps timestamps, and json adds word timings where the model supports them. ffmpeg decodes video files directly.
+
+The ranking orders models by FLEURS word error rate in the requested languages, measured by transcribe.cpp on every model the same way. Open ASR Leaderboard results, measured independently on harder English and multilingual audio, appear beside it when the leaderboard lists the model. Speed is the published multiple of real time on the reference machine closest to this one, not a measurement of this machine. Models slower than real time there, or larger than a quarter of this machine's RAM, are left out. Speaker labels (diarization) need a separate diarization model; no ranked model labels speakers.
 
 ### Hosted transcription (opt-in only)
 
 Keep hosted or paid transcription strictly opt-in; never escalate to it automatically after a YouTube block or with private recordings. When the user authorizes a hosted API:
 - **Highest independent recorded-audio accuracy (Nov 2026 AA-WER):** ElevenLabs **Scribe v2** (90+ languages, speaker diarization up to 32 speakers), Mistral **Voxtral Small / Mini Transcribe 3**, and **AssemblyAI Universal-3.5 Pro** (or **Universal-2** for lowest base rate). **Deepgram Nova-3** leads on hosted speed with built-in diarization.
+- **Cohere Transcribe 2 API** (`cohere-transcribe-2.0` or `cohere-transcribe-2.0-nano`): free within rate limits, 14 languages, word timestamps, no diarization. [Changelog](https://docs.cohere.com/changelog/transcribe-2)
 - **If `gemini-api` is already configured and authorized:** `gemini-api transcribe -i "$LOCAL_FILE_OR_FILE_URI" --format srt --out "$WORK/transcript.srt"` outputs timestamped, speaker-labeled transcripts (local files or `files/<id>` only; `transcribe` does not accept YouTube URLs directly).
 
 Local transcription can be slow on first run and may download model weights. If a tool's extractor is obsolete, report the version/error and use its actual installation method for an authorized update, not an automatic package upgrade.
 
 Read the transcript's beginning and a relevant passage before claiming success. Distinguish captions from machine transcription, cite timestamps where available, and remove only temporary files created by this workflow after preserving the requested output.
 
-Evidence: prior caption workflow and inspected installed transcript-client argument definitions. YouTube and Whisper were not live-tested during consolidation; access restrictions remain possible.
+Evidence: prior caption workflow and inspected installed transcript-client argument definitions. Local transcription with transcribe-cpp 0.6.0 and Cohere Transcribe 2 Nano (Q8_0) was run on a sample clip on 2026-12-07; YouTube was not live-tested during consolidation, and access restrictions remain possible.

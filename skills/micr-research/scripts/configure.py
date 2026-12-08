@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Report what micr-research can use on this machine and how to set up the rest.
+
+    python3 scripts/configure.py                 JSON report for the agent
+    python3 scripts/configure.py save [--skip AREA,...|all]
+    python3 scripts/configure.py notice      at most one notice for the user
+
+The report only states facts the script can learn cheaply and safely: which
+executables are on PATH, which environment variables are set and which
+accounts already returned a balance. It never runs a login and never reads a
+credential. The agent does the rest, following references/setup.md: it runs
+the install commands itself, runs each tool's `verify` command when sign-in is
+unknown, and asks the user only for what needs a person (a sign-in or a key).
+
+`save` records that setup ran, plus the areas the user chose to skip, so the
+setup notice stops. It stores no secrets. `notice` is the one place notices
+come from. SKILL.md has agents run it when the skill loads, and
+rankings.py calls show_notices too, because agents that ran a ranking command
+sometimes forget the final step. The ledger in state.notice keeps it to one.
+"""
+import argparse
+import json
+import os
+import platform
+import shutil
+import sys
+
+import credits
+from search_api import MODES as API_MODES, credential_for
+from state import load_config, notice, now, update_config
+import transcription
+
+UV = "uv tool install"
+NPM = "npm install -g"
+
+# One entry per tool. `install` is a command, or a {platform: command} map
+# keyed by "darwin", "linux" and "windows". `account` is None when the tool
+# works without one, else how to sign in. `env` names the API key variable the
+# tool also accepts. `verify` prints the sign-in state without changing it;
+# the agent runs it when the report can't tell.
+TOOLS = {
+    "keenable": dict(install={"darwin": "brew install keenableai/tap/keenable-cli",
+                              "linux": "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/keenableai/keenable-cli/releases/latest/download/keenable-cli-installer.sh | sh",
+                              "windows": 'powershell -c "irm https://github.com/keenableai/keenable-cli/releases/latest/download/keenable-cli-installer.ps1 | iex"'},
+                     account=None, verify="keenable status --json", signup="https://app.keenable.ai",
+                     note="Searches and fetches pages without an account; `keenable login` raises the rate limit."),
+    "scrapling": dict(install=f"{UV} 'scrapling[fetchers,shell]' && scrapling install", account=None,
+                      verify="scrapling --help", signup=None, note="Local extraction, no account."),
+    "firecrawl": dict(install=f"{NPM} firecrawl-cli", account="firecrawl login", env="FIRECRAWL_API_KEY",
+                      verify="firecrawl view-config", signup="https://www.firecrawl.dev/app/api-keys"),
+    "tvly": dict(install=f"{NPM} @tavily/cli", account="tvly login", env="TAVILY_API_KEY", verify="tvly auth",
+                 signup="https://app.tavily.com"),
+    "parallel-cli": dict(install={"darwin": "curl -fsSL https://parallel.ai/install.sh | bash",
+                                  "linux": "curl -fsSL https://parallel.ai/install.sh | bash",
+                                  "windows": f"{NPM} parallel-web-cli"}, account="parallel-cli login", env="PARALLEL_API_KEY",
+                         verify="parallel-cli auth --json", signup="https://platform.parallel.ai"),
+    "linkup": dict(install=f"{NPM} linkup-search-cli", account="linkup setup", verify="linkup config",
+                   signup="https://app.linkup.so"),
+    "bx": dict(install=f"{NPM} @brave/brave-search-cli", account="bx config set-key KEY",
+               verify="bx config show-key", signup="https://api-dashboard.search.brave.com"),
+    "octen": dict(install=f"{NPM} @octen.ai/cli", account="octen login", verify="octen whoami",
+                  signup="https://octen.ai"),
+    "kagi": dict(install=f"{NPM} kagi-cli", account="kagi auth set --session-token TOKEN_URL",
+                 verify="kagi auth status", signup="https://kagi.com/api/keys", env="KAGI_API_KEY"),
+    "markit": dict(install=f"{NPM} @shiftlabs/markit", account=None, verify="markit --help", signup=None,
+                   note="PDF, Office and other documents to Markdown."),
+    "gh": dict(install={"darwin": "brew install gh", "linux": "see https://github.com/cli/cli/blob/trunk/docs/install_linux.md",
+                        "windows": "winget install --id GitHub.cli"},
+               account="gh auth login", verify="gh auth status", signup="https://github.com/signup", env="GH_TOKEN"),
+    "gitquarry": dict(install=f"{NPM} gitquarry", account="gh auth token | gitquarry auth login --token-stdin", env="GITQUARRY_TOKEN",
+                      verify="gitquarry auth status", signup=None,
+                      note="Uses a GitHub token; `gh auth token` can supply it."),
+    "reddit": dict(install=f"{NPM} @microck/reddit-cli", account=None, verify="reddit auth status",
+                   signup="https://www.reddit.com/prefs/apps",
+                   note="Works without an account through the Arctic Shift archive; "
+                        "`reddit auth login --client-id ID --client-secret-stdin` adds live Reddit search."),
+    "yt-dlp": dict(install=f"{UV} 'yt-dlp[default]'", account=None, verify="yt-dlp --version", signup=None),
+    "ffmpeg": dict(install={"darwin": "brew install ffmpeg", "linux": "sudo apt-get install -y ffmpeg",
+                            "windows": "winget install --id Gyan.FFmpeg"},
+                   account=None, verify="ffmpeg -version", signup=None),
+    "gemini-api": dict(install={"darwin": "curl -fsSL https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh | bash", "linux": "curl -fsSL https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh | bash",
+                                "windows": 'powershell -c "iwr -useb https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.ps1 | iex"'},
+                       account="gemini-api configure --api-key KEY", env="GEMINI_API_KEY", verify="gemini-api whoami",
+                       signup="https://aistudio.google.com/apikey"),
+    "context-dev": dict(install="go install github.com/context-dot-dev/context-dev-cli/cmd/context-dev@latest", account="set CONTEXT_DEV_API_KEY", env="CONTEXT_DEV_API_KEY",
+                        verify="context-dev --help", signup="https://context.dev/signup",
+                        note="Search and page reads work without a key; deep research needs one."),
+}
+
+# Areas group tools by what the user gets. An area is usable when any one of
+# its tools is; `without` says what research loses while it is missing.
+AREAS = (
+    ("web-search", "Web search", ("keenable", "firecrawl", "tvly", "parallel-cli", "linkup", "bx", "octen", "kagi"),
+     "Lookups fall back to keyless rate-limited search, or fail when that limit is reached."),
+    ("extraction", "Reading pages and documents", ("keenable", "scrapling", "firecrawl", "tvly", "markit"),
+     "Pages behind scripts or bot checks and PDFs can't be read."),
+    ("github", "GitHub code and repositories", ("gh", "gitquarry"),
+     "Code search, repository discovery and issue checks are skipped."),
+    ("reddit", "Reddit discussions", ("reddit",), "Practitioner opinions from Reddit are skipped."),
+    ("video", "Video captions", ("yt-dlp",), "What someone said in a video can't be checked."),
+    ("transcription", "Local transcription", ("ffmpeg", "transcribe-cpp", "model"),
+     "Audio without captions can't be transcribed on this machine."),
+    ("visual-video", "What appears on screen in videos", ("gemini-api",),
+     "Slides, charts and demos in videos can't be inspected."),
+    ("deep-research", "Deep research jobs", ("parallel-cli", "context-dev", "gemini-api"),
+     "Long multi-source investigations run by hand, one search at a time."),
+)
+# Transcription needs all three parts; every other area needs any one tool.
+NEEDS_ALL = {"transcription"}
+PREREQUISITES = {
+    "npm": "install Node.js LTS from https://nodejs.org (or `brew install node`)",
+    "uv": {"windows": 'powershell -c "irm https://astral.sh/uv/install.ps1 | iex"',
+           "default": "curl -LsSf https://astral.sh/uv/install.sh | sh"},
+    "go": {"darwin": "brew install go", "default": "see https://go.dev/doc/install"},
+}
+
+
+def _platform():
+    return {"Darwin": "darwin", "Windows": "windows"}.get(platform.system(), "linux")
+
+
+def _for_platform(command, system):
+    if isinstance(command, dict):
+        return command.get(system) or command.get("default")
+    return command
+
+
+def _transcription_parts(config):
+    """The runtime and the default model are files, not executables."""
+    runtime = transcription.runtime_python()
+    model_path = (config.get("transcription") or {}).get("path")
+    venv = transcription.shlex_path(transcription.VENV)
+    return {
+        "transcribe-cpp": dict(installed=runtime.exists(), signed_in=True, account=None, verify=None,
+                               install=f"python3 -m venv {venv} && {transcription.shlex_path(runtime)}"
+                                       " -m pip install --upgrade 'transcribe-cpp>=0.6'"),
+        "model": dict(installed=bool(model_path and os.path.exists(os.path.expanduser(model_path))),
+                      signed_in=True, account=None, verify=None,
+                      install="python3 scripts/rankings.py transcribe, run the top model's install: line, "
+                              "then save it with --default MODEL"),
+    }
+
+
+def report(config):
+    system = _platform()
+    on_path = {name: bool(shutil.which(name)) for name in TOOLS}
+    # A cached balance proves the account works without running anything.
+    known = credits.balances({name: name for name, found in on_path.items() if found}, offline=True)
+    tools = {}
+    for name, spec in TOOLS.items():
+        # True when no account is needed, a key is set or a balance came back.
+        # Otherwise None, never False: credentials can live where the script
+        # doesn't look, so the agent runs `verify` to find out.
+        env = spec.get("env")
+        if spec["account"] is None or name in known or (env and os.environ.get(env, "").strip()):
+            signed_in = True
+        else:
+            signed_in = None
+        tools[name] = dict(spec, installed=on_path[name], signed_in=signed_in,
+                           install=_for_platform(spec["install"], system))
+    tools.update(_transcription_parts(config))
+    # API-only search modes need no install: setting the key is the setup.
+    api_tools = []
+    for mode, (env_var, *_) in API_MODES.items():
+        name = f"{mode} API"
+        if any(tools.get(other, {}).get("env") == env_var for other in api_tools):
+            continue  # exa and exa-lite share one key.
+        tools[name] = dict(installed=bool(credential_for(mode)), signed_in=True, install=None,
+                           account=f"set {env_var}", env=env_var, verify=None, signup=None)
+        api_tools.append(name)
+
+    skipped = set((config.get("setup") or {}).get("skipped", []))
+    areas = []
+    for area_id, title, members, without in AREAS:
+        if area_id == "web-search":
+            members = (*members, *api_tools)
+        rows = [dict(tools[name], name=name) for name in members]
+        usable = [row for row in rows if row["installed"]]
+        complete = len(usable) == len(rows) if area_id in NEEDS_ALL else bool(usable)
+        if not complete:
+            status = "missing"
+        elif all(row["signed_in"] is None for row in usable):
+            status = "verify"
+        else:
+            status = "ready"
+        areas.append(dict(id=area_id, title=title, status=status, skipped=area_id in skipped,
+                          without=without, tools=rows))
+    return dict(platform=system,
+                prerequisites={name: dict(installed=bool(shutil.which(name)), install=_for_platform(cmd, system))
+                               for name, cmd in PREREQUISITES.items()},
+                areas=areas)
+
+
+def missing_areas(config):
+    """Titles of areas with nothing usable that the user has not skipped."""
+    return [area["title"] for area in report(config)["areas"] if area["status"] == "missing" and not area["skipped"]]
+
+
+def setup_notice(config):
+    """Offer setup once, until the user has run it, when an area is missing."""
+    if "setup" in config:
+        return
+    missing = missing_areas(config)
+    if missing:
+        notice("setup", "\n".join([
+            "some research tools aren't set up on this machine, so this answer used fallbacks where it could.",
+            f"- **Not set up:** {', '.join(missing)}",
+            "",
+            "Want me to set them up? I'll install what I can myself and only ask you when a sign-in is needed.",
+        ]))
+
+
+def show_notices(config, offline=False):
+    """Print at most one pending notice. Both share one daily slot, so setup goes first."""
+    setup_notice(config)
+    transcription.upgrade_notice(config, offline)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("action", nargs="?", choices=["report", "save", "notice"], default="report")
+    parser.add_argument("--skip", default="", metavar="AREA,...",
+                        help="save: areas the user chose to skip, or `all` for every missing area")
+    args = parser.parse_args()
+    config = load_config()
+    if args.action == "notice":
+        show_notices(config)
+        return 0
+    if args.action == "save":
+        valid = {area[0] for area in AREAS}
+        skipped = [name.strip() for name in args.skip.split(",") if name.strip()]
+        if skipped == ["all"]:  # The user declined setup outright.
+            skipped = [area["id"] for area in report(config)["areas"] if area["status"] == "missing"]
+        unknown = set(skipped) - valid
+        if unknown:
+            parser.error(f"Unknown area {', '.join(sorted(unknown))}. Choose from {', '.join(sorted(valid))}.")
+        update_config("setup", {"completed_at": now().isoformat(), "skipped": skipped})
+        print("Saved setup state.")
+        return 0
+    json.dump(report(config), sys.stdout, indent=1)
+    print()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

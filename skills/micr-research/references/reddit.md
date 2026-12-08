@@ -1,6 +1,6 @@
 # Reddit research
 
-Use the `reddit` CLI ([Microck/reddit-cli](https://github.com/Microck/reddit-cli), install from GitHub Releases or `cargo install reddit-cli --locked`) for all Reddit post/comment inspection, subreddit browsing, searches and user activity. General web search can discover thread URLs, but it does not replace reading the threads through `reddit`. If `reddit` is not installed, do not scrape Reddit; report that Reddit threads were not checked and include the install link/command once at the end of the answer.
+Use the `reddit` CLI ([Microck/reddit-cli](https://github.com/Microck/reddit-cli), install with `npm install -g @microck/reddit-cli`, from GitHub Releases, or `cargo install reddit-research --locked`) for all Reddit post/comment inspection, subreddit browsing, searches and user activity. General web search can discover thread URLs, but it does not replace reading the threads through `reddit`. If `reddit` is not installed, do not scrape Reddit; report that Reddit threads were not checked and include the install link/command once at the end of the answer.
 
 ## Workflow
 
