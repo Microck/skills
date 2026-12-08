@@ -5,6 +5,8 @@
   </picture>
 </a>
 
+[![skills.sh](https://skills.sh/b/Microck/skills)](https://skills.sh/Microck/skills)
+
 A collection of agent skills by Microck.
 
 ## Install
