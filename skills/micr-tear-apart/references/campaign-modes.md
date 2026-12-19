@@ -34,7 +34,7 @@ Forbidden behaviors:
 ### Mapping wall-clock timebox to `tear test --time`
 
 Inside a timeboxed run, bound each `tear test` invocation with `--time <slice> --progress` so one deep batch never overshoots the outer deadline:
-- Reserve at least 15% of the remaining budget (or 2 minutes minimum) for shrinking, `--replay --twice` verification, and final consolidation.
+- Reserve at least 15% of the remaining budget (or 2 minutes minimum) for shrinking, exact replay verification (`--replay --twice` for MBT, scoped `PBT_REPLAY` for PBT), and final consolidation.
 - Note that `tear test --time` accepts `30s`, `5m`, `1h`, or plain seconds (not compound forms like `5m30s`), and still lets an in-progress trial and its shrink complete cleanly.
 
 ## 3. Escalation ladder (multi-iteration and timeboxed runs)
@@ -65,7 +65,7 @@ For multi-iteration, timeboxed, or `fan-out` campaigns, maintain two compact fil
 ### `progress.md`
 - **Header:** repo path, stop mode (`iterations` / `timebox` / `finite-list`), deadline epoch (if timeboxed), concurrency cap (if fan-out), active field values.
 - **Target table:** `target | layer | status (todo/doing/done) | planted-bug-proof | findings | test file`.
-- **Confirmed findings table:** `id | identity | target | shrunk steps | replay command | --twice status | disposition`.
+- **Confirmed findings table:** `id | identity | target | shrunk steps / counterexample | replay command | replay verification | disposition`.
 - **Compact pass log:** one line per pass (timestamp, pass #, action taken, trials/steps, outcome).
 
 ### `cheatsheet.md`
@@ -78,4 +78,4 @@ Use parallel fan-out only when multiple **disjoint** surfaces exist (separate mo
 1. **Independence rule:** dispatch parallel subagents only over disjoint files/surfaces. Units that touch the same test file or shared app module run serially across successive batches.
 2. **Concurrency cap:** never exceed the platform's subagent cap in one batch.
 3. **Pass state by reference:** give every subagent the file paths to `progress.md` and `cheatsheet.md` plus one short unit delta (target surface, layer, pass goal, and finding-handling rule). Instruct each subagent to read `cheatsheet.md` first, append any newly discovered repo quirk back to `cheatsheet.md`, persist detailed logs to `units/<unit-id>.md`, and return a compact structured status (pass/fail, planted-bug proof result, replay tokens, files touched).
-4. **Orchestrator stays lean:** check `date +%s` before every batch, never ingest raw verbose command dumps into orchestrator context, and enforce the verification gate (planted-bug proof + `--replay --twice` on every claimed finding) before flipping a target to `done` in `progress.md`.
+4. **Orchestrator stays lean:** check `date +%s` before every batch, never ingest raw verbose command dumps into orchestrator context, and enforce the verification gate (planted-bug proof + exact replay verification on every claimed finding: `--replay --twice` for MBT, scoped `PBT_REPLAY` without `FlakyFailure` for PBT) before flipping a target to `done` in `progress.md`.
