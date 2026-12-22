@@ -132,9 +132,12 @@ Brave reports usage only with a separate admin key, and TinyFish's wallet rates 
 NOTICE [id]
 **micr-research:** <message for the user>
 END NOTICE
+PAGE <file> (height <pixels>)
 ```
 
-- `setup`: the introduction, shown until the user has run or declined setup. It explains quick, Deep and Ultra requests and provider choices. When [`configure.py`](setup.md) finds an area with nothing installed, it also lists the gaps and offers setup.
+Only the `setup` notice prints `PAGE`. The file is the same introduction as one HTML page, filled from [the template](../assets/introduction.html) with this machine's tools, for hosts that can show HTML in the chat.
+
+- `setup`: the introduction, shown until the user has run or declined setup. It lists every tool by purpose with the ones already installed, explains quick, Deep and Ultra requests, and offers setup.
 - `stt:MODEL`: the user has saved a default transcription model, a ranked model makes at least 5% fewer errors in their languages, and no Open ASR Leaderboard number shared by both models says otherwise. Set `"check_updates": false` in the config's `transcription` section to stop this check.
 
 Each notice ID appears once, and no notice follows another within 24 hours. The ledger is `notices.json` in the cache directory.

@@ -6,6 +6,9 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from configure import LABELS, display_names
+
 
 class RoutingTests(unittest.TestCase):
     def setUp(self):
@@ -75,9 +78,26 @@ class RoutingTests(unittest.TestCase):
             return run.stderr
 
         intro = first_run()
-        for expected in ("NOTICE [setup]", "Not set up:** ", "Deep research ", "Ultra research ", "providers to use or avoid"):
+        for expected in ("NOTICE [setup]", "| Web search | with an API key: Exa, You.com | Keenable (`keenable`)", "Brave (`bx`)", "Deep research ", "Ultra research ", "providers to use or avoid"):
             self.assertIn(expected, intro)
+        # Hosts that show HTML get the same tools as a page, and every tool in it has a logo.
+        page = Path(intro.split("\nPAGE ")[1].split(" (height ")[0]).read_text()
+        areas = json.loads(page.split("const AREAS=")[1].split(";\n")[0])
+        tools = {tool["name"]: tool["installed"] for area in areas for tool in area["tools"]}
+        reported = {tool["name"]: tool["installed"] for area in json.loads(self.cli("configure report"))["areas"]
+                    for tool in area["tools"]}
+        self.assertEqual(tools, reported)
+        logos = page.split("const LOGOS={")[1].split("\nconst tools=")[0]
+        for name in tools:
+            self.assertTrue(f'"{name}": [' in logos or f'LOGOS["{name}"]' in logos, name)
         self.assertEqual(first_run(), "")
+
+    def test_user_guide_names_every_tool(self):
+        guide = (Path(__file__).resolve().parents[1] / "README.md").read_text()
+        for area in json.loads(self.cli("configure report"))["areas"]:
+            for tool in area["tools"]:
+                expected = LABELS[tool["name"]] if tool["name"].endswith(" API") else display_names([tool["name"]])
+                self.assertIn(expected, guide)
 
     def test_declining_setup_silences_the_introduction(self):
         self.cli("configure save --skip all")

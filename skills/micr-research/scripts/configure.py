@@ -22,12 +22,14 @@ import argparse
 import json
 import os
 import platform
+from pathlib import Path
+import re
 import shutil
 import sys
 
 import credits
 from search_api import MODES as API_MODES, credential_for
-from state import load_config, notice, now, update_config
+from state import CACHE, load_config, notice, now, update_config
 import transcription
 
 UV = "uv tool install"
@@ -100,24 +102,48 @@ TOOLS = {
                         note="Search and page reads work without a key; deep research needs one."),
 }
 
+# Everyday names, because a new user can't guess that `bx` is Brave. The user
+# guide lists the same tools; tests/test-routing.py checks that none is missing.
+LABELS = {
+    "keenable": "Keenable", "scrapling": "Scrapling", "firecrawl": "Firecrawl", "tvly": "Tavily",
+    "parallel-cli": "Parallel", "linkup": "Linkup", "bx": "Brave", "octen": "Octen", "kagi": "Kagi",
+    "markit": "markit", "gh": "GitHub CLI", "gitquarry": "gitquarry", "reddit": "reddit-cli",
+    "hf": "Hugging Face", "yt-dlp": "yt-dlp", "ffmpeg": "FFmpeg", "gemini-api": "Gemini",
+    "context-dev": "Context.dev", "transcribe-cpp": "transcribe.cpp",
+    "exa API": "Exa", "perplexity-fast API": "Perplexity", "webiq API": "WebIQ", "you API": "You.com",
+    "deepseek API": "DeepSeek", "seltz API": "Seltz", "kagi API": "Kagi", "google API": "Google via Serper",
+    "bing API": "Bing via SearchAPI", "model": "Transcription model",
+}
+
+
+def display_names(names):
+    """Everyday names plus what the user types, such as Brave (`bx`). API-only tools share one label."""
+    shown = ["a transcription model" if name == "model" else f"{LABELS[name]} (`{name}`)"
+             for name in names if not name.endswith(" API")]
+    keyed = [LABELS[name] for name in names if name.endswith(" API")]
+    if keyed:
+        shown.append(f"with an API key: {', '.join(keyed)}")
+    return ", ".join(shown)
+
+
 # Areas group tools by what the user gets. An area is usable when any one of
 # its tools is; `without` says what research loses while it is missing.
 AREAS = (
     ("web-search", "Web search", ("keenable", "firecrawl", "tvly", "parallel-cli", "linkup", "bx", "octen", "kagi", "context-dev"),
      "General web discovery may be unavailable. Known sources and specialist tools can still work."),
-    ("extraction", "Reading pages and documents", ("keenable", "scrapling", "firecrawl", "tvly", "markit", "context-dev", "parallel-cli"),
+    ("extraction", "Pages and PDFs", ("keenable", "scrapling", "firecrawl", "tvly", "markit", "context-dev", "parallel-cli"),
      "Pages behind scripts or bot checks and PDFs can't be read."),
-    ("github", "GitHub code and repositories", ("gh", "gitquarry"),
+    ("github", "GitHub", ("gh", "gitquarry"),
      "Code search, repository discovery and issue checks are skipped."),
-    ("huggingface", "Hugging Face Hub CLI", ("hf",),
+    ("huggingface", "AI models", ("hf",),
      "Hub search needs a connected Hugging Face MCP or the public Hub API."),
-    ("reddit", "Reddit discussions", ("reddit",), "Practitioner opinions from Reddit are skipped."),
+    ("reddit", "Reddit", ("reddit",), "Practitioner opinions from Reddit are skipped."),
     ("video", "Video captions", ("yt-dlp",), "What someone said in a video can't be checked."),
-    ("transcription", "Local transcription", ("ffmpeg", "transcribe-cpp", "model"),
+    ("transcription", "Transcription", ("ffmpeg", "transcribe-cpp", "model"),
      "Audio without captions can't be transcribed on this machine."),
-    ("visual-video", "What appears on screen in videos", ("gemini-api",),
+    ("visual-video", "On-screen video", ("gemini-api",),
      "Slides, charts and demos in videos can't be inspected."),
-    ("deep-research", "Deep research jobs", ("parallel-cli", "context-dev", "gemini-api"),
+    ("deep-research", "Hosted research", ("parallel-cli", "context-dev", "gemini-api"),
      "Long multi-source investigations run by hand, one search at a time."),
 )
 # Transcription needs all three parts; every other area needs any one tool.
@@ -206,14 +232,48 @@ def report(config):
                 areas=areas)
 
 
-def missing_areas(config):
-    """Titles of areas with nothing usable that the user has not skipped."""
-    return [area["title"] for area in report(config)["areas"] if area["status"] == "missing" and not area["skipped"]]
+def tool_table(areas):
+    """Every tool by purpose, split into what this machine has and what it could add."""
+    lines = ["| For | You have | You can add |", "| --- | --- | --- |"]
+    for area in areas:
+        have, add = (display_names([row["name"] for row in area["tools"] if row["installed"] is state]) or "-"
+                     for state in (True, False))
+        lines.append(f"| {area['title']} | {have} | {add} |")
+    return "\n".join(lines)
 
 
-# Shown with both versions of the first-run notice, so a new user learns what
-# to ask for even when every tool is already installed. README.md explains the
-# same three depths in full; keep the two in step.
+def write_page(areas):
+    """Save the introduction as one HTML file, for hosts that can show HTML in the chat.
+
+    Tools reached only through an API key get their own row, because they have
+    no command to install.
+    """
+    rows = []
+    for area in areas:
+        for title, keyed in ((area["title"], False), ("Search by API key", True)):
+            tools = []
+            for row in area["tools"]:
+                name = row["name"]
+                if name.endswith(" API") is not keyed:
+                    continue
+                label = LABELS[name]
+                # Show the command only when it isn't just the name again.
+                same = re.sub(r"\W", "", name) == re.sub(r"\W", "", label.lower())
+                command = None if keyed or same or name == "model" else name
+                tools.append(dict(name=name, label=label, command=command, installed=row["installed"],
+                                  free=row["account"] is None))
+            if tools:
+                rows.append(dict(title=title, tools=tools))
+    template = Path(__file__).resolve().parents[1] / "assets" / "introduction.html"
+    page = CACHE / "introduction.html"
+    page.write_text(template.read_text(encoding="utf-8").replace("AREAS=TOOL_DATA", f"AREAS={json.dumps(rows)}"),
+                    encoding="utf-8")
+    return page
+
+
+# Part of every introduction, so a new user learns what to ask for even when
+# every tool is already installed. README.md explains the same three depths in
+# full, and assets/introduction.html draws them; keep all three in step.
 USAGE = """You can ask in plain English:
 - Quick lookup is the default: "When does Python 3.12 stop getting security fixes?"
 - Deep starts when you ask or when a question needs multi-source work: "Deep research how heat pumps perform below freezing."
@@ -223,26 +283,33 @@ Tell me which providers to use or avoid, and I'll remember it."""
 
 
 def setup_notice(config):
-    """Introduce the skill once, and offer setup if an area is missing.
-
-    Both versions share one ID, so a user sees a single introduction.
-    """
+    """Introduce the skill and every tool it can use, once, and offer setup."""
     if "setup" in config:
         return
-    missing = missing_areas(config)
-    if missing:
-        notice("setup", f"""some research tools aren't set up yet, so this answer used fallbacks where it could.
-- **Not set up:** {', '.join(missing)}
-
-{USAGE}
-
-Want me to set up the missing tools? I install what I can and only ask when a sign-in is needed.""")
+    areas = report(config)["areas"]
+    if any(area["status"] == "missing" for area in areas):
+        opening = "some research tools aren't set up yet, so this answer used fallbacks where it could."
+        offer = "Want me to set up the missing tools? I install what I can and only ask when a sign-in is needed."
     else:
-        notice("setup", f"""your research tools are installed on this machine.
+        opening = "your research tools are installed on this machine."
+        offer = "Want to add another tool? Name it and I'll set it up."
+    # The last two lines cover tools the report doesn't track: extra search CLIs
+    # whose names other programs share, and X, which works with nothing installed.
+    shown = notice("setup", f"""{opening}
+
+{tool_table(areas)}
+
+News and research papers use the web search tools. Image search needs Firecrawl, Tavily, Linkup or Brave.
+Web search also works with Perplexity (`pplx`), Jina (`jina`), TinyFish (`tinyfish`), OpenAI (`openai`) and Anthropic (`ant`).
+X posts need no setup. x-cli (`x`) and the official X CLI (`xurl`) are optional.
 
 {USAGE}
 
-Ask "how do I use micr-research?" any time.""")
+{offer} Ask "how do I use micr-research?" any time.""")
+    if shown:
+        # The agent shows this page instead of the text when its host can. The
+        # height fits a desktop chat; hosts that measure the page ignore it.
+        print(f"PAGE {write_page(areas)} (height 918)", file=sys.stderr)
 
 
 def show_notices(config, offline=False):
