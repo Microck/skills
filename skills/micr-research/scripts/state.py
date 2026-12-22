@@ -46,9 +46,13 @@ def store(path, payload):
 
 def load_config():
     """Return the saved preferences, or {} when the user has not saved any."""
-    config = read_json(CONFIG_PATH)
-    if config is None:
+    # Unlike a disposable cache, an unreadable preference can hide a restriction.
+    try:
+        config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
         return {}
+    except (ValueError, OSError) as exc:
+        raise ValueError(f"Cannot read {CONFIG_PATH}. Fix the file before continuing. {exc}") from exc
     if not isinstance(config, dict):
         raise ValueError(f"{CONFIG_PATH} must contain a JSON object.")
     return config

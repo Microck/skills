@@ -17,18 +17,37 @@ codex -c 'web_search="disabled"'
 
 The same override works with `codex exec`. It applies to that invocation. Provider CLIs still run in the shell when the session permits network access. MCP servers and other integrations have their own permissions. A skill can guide choices in an existing session; the runtime controls which tools the agent can call.
 
-## Choose providers for a task
+## Save provider choices
 
-For “use Brave and Tavily for search, and Firecrawl for extraction,” run these from the skill directory:
+Use `providers` with no arguments to inspect saved limits. To change them, name only the categories the user wants to update. For example, limit web search to two providers, use local extraction and disable new hosted research jobs:
 
 ```sh
-python3 scripts/rankings.py search --only search=brave,tavily --only extract=firecrawl
-python3 scripts/rankings.py extract --only search=brave,tavily --only extract=firecrawl
+python3 scripts/rankings.py providers
+python3 scripts/rankings.py providers --only search=brave,tavily --only extract=scrapling --only deep-research=none
 ```
 
-Each selection applies to its named category for this invocation. Give one comma-separated list per category. NEEDLE orders the eligible search modes within the list. Other categories keep their usual rankings unless you select providers for them too. The same flags limit which providers an explicit benchmark can call. Fallback stays inside the list, including local Scrapling only when selected for a restricted extraction task.
+Each list replaces that category’s previous selection. Ranking decides the order. The report shows exact mode IDs such as `bx` and `tvly`. An empty list means disabled. An absent category uses defaults. To restore defaults for hosted jobs alone, run `python3 scripts/rankings.py providers --only deep-research=default`.
 
-Use a supported executable name or the provider names Brave (`bx`), Tavily (`tvly`), Parallel (`parallel-cli`), and Context.dev (`context-dev`). Names are case-insensitive. An unsupported choice reports the supported names for that category. A supported but missing CLI is skipped with a diagnostic. If none of the selected CLIs is installed, the command stops.
+The categories are `search`, `news`, `papers`, `images`, `extract`, `deep-search` and `deep-research`. Disabling hosted jobs leaves multi-step searches and [direct research](deep-research.md#starting-deep-research) available. A broader request such as “no outside services” also applies to direct reads, specialist tools and delegated work. Provider settings alone cannot enforce that limit.
+
+Preferences live in `$XDG_CONFIG_HOME/micr-research/config.json` or `~/.config/micr-research/config.json`. If a ranking reports a damaged file or invalid selection, correct the reported entry before retrying. Deleting the file would remove every saved restriction.
+
+## Choose providers for a task
+
+For “use only Brave for search and Scrapling for extraction,” run both lookups from the skill directory.
+
+```sh
+python3 scripts/rankings.py search --only search=brave --only extract=scrapling
+python3 scripts/rankings.py extract --only search=brave --only extract=scrapling
+```
+
+On a lookup or benchmark, `--only` narrows saved choices for that invocation. Repeat the same flags on each lookup. With the saved example above, asking for `--only extract=firecrawl` would fail because only Scrapling is allowed. Use `--only deep-research=none` to rule out new hosted jobs for one task. Reserve `=default` for the `providers` command.
+
+Use a supported executable name or an alias such as Brave (`bx`), Tavily (`tvly`), Parallel (`parallel-cli`), Context.dev (`context-dev`) or Gemini (`gemini-api`). Provider names are case-insensitive. An unsupported choice reports the supported names for that category.
+
+### When a provider fails
+
+For ordinary lookups, try the next eligible row and exclude the failed provider’s aliases for the task. If none remain, stop that operation. A known publisher URL can still go through an allowed extractor. Report gaps before asking to widen a selection. For a submitted job, [check its status and cost](deep-research.md#recover-before-replacing) before considering a replacement. A timeout can leave the original job running.
 
 ### Official search CLI coverage
 
@@ -122,7 +141,7 @@ Each notice ID appears once, and no notice follows another within 24 hours. The 
 
 ## Check installed tools
 
-`python3 scripts/configure.py` reports every area micr-research uses, which tools are installed and how to set up the rest, as JSON. It makes no network requests and reads no credentials. [Setup](setup.md) explains how to act on it.
+`python3 scripts/configure.py` reports installed tools, setup options and saved provider choices as JSON. It checks for configured keys without printing them or making network requests. [Setup](setup.md) explains how to act on it.
 
 ## Reproduce a comparison
 

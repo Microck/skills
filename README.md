@@ -18,6 +18,6 @@ npx skills add Microck/skills
 ## Skills
 
 - [micr-documentation-site](skills/micr-documentation-site/SKILL.md): generate, structure, brand, and verify complete Fumadocs documentation sites for a repository using live Fumadocs docs, technical-writing rules, and matched light and dark theming.
-- [micr-research](skills/micr-research/SKILL.md): find and verify external evidence from primary sources, repositories, Reddit threads, and media using your configured providers.
+- [micr-research](skills/micr-research/SKILL.md): find and verify external evidence from primary sources, repositories, Reddit threads, X posts, Hugging Face Hub, and media, including Deep and Ultra research workflows, using your configured providers.
 - [micr-tear-apart](skills/micr-tear-apart/SKILL.md): tear apart a repository with `anomalyco/tear` across property tests, model tests, concurrent schedules, and deterministic systems with configurable iteration or timeboxed campaigns.
 - [micr-usage-widget](skills/micr-usage-widget/SKILL.md): build iPhone home screen widgets that show how much of your AI subscriptions and other services you have left, so you stop checking each dashboard separately.

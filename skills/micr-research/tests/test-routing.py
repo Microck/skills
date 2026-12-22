@@ -1,0 +1,72 @@
+"""Offline checks for saved settings and task restrictions. Run with python3 tests/test-routing.py."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+class RoutingTests(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.config = Path(home.name) / "micr-research" / "config.json"
+        self.env = dict(HOME=home.name, PATH=home.name, XDG_CONFIG_HOME=home.name,
+                        PYTHONDONTWRITEBYTECODE="1", EXA_API_KEY="offline", YOU_API_KEY="offline")
+
+    def cli(self, command, *, success=True):
+        script, *args = command.split()
+        if script == "rankings":
+            args.append("--offline")
+        run = subprocess.run([sys.executable, f"scripts/{script}.py", *args], env=self.env,
+                             cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True)
+        if success:
+            self.assertEqual(run.returncode, 0, run.stderr)
+            return run.stdout
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(run.stdout, "")
+        return run.stderr
+
+    def test_select_narrow_and_reset(self):
+        self.cli("configure save --skip deep-research")
+        self.cli("rankings providers --only search=exa-auto --only deep-research=none")
+        self.assertIn("search_api.py exa --", self.cli("rankings search --only search=exa"))
+        self.assertIn("no overlap", self.cli("rankings search --only search=exa-lite", success=False))
+        self.assertNotIn("you --", self.cli("rankings search"))
+        self.assertIn("you --", self.cli("rankings news --only news=you"))
+        self.cli("rankings providers --only search=default")
+        self.assertIn("you --", self.cli("rankings search"))
+        report = json.loads(self.cli("configure report"))
+        self.assertEqual(report["providers"], {"deep-research": []})
+        self.assertTrue(next(area for area in report["areas"] if area["id"] == "deep-research")["skipped"])
+        self.assertIn("disabled", self.cli("rankings deep-research --only deep-research=gemini-api", success=False))
+
+    def test_bad_selections_never_overwrite(self):
+        self.cli("rankings providers --only search=exa")
+        saved = self.config.read_bytes()
+        for flags in ("--only search=typo", "--only wrong=exa", "--only search=you --only search=default"):
+            self.cli(f"rankings providers {flags}", success=False)
+            self.assertEqual(self.config.read_bytes(), saved)
+        self.assertIn("exa-lite --", self.cli("rankings search --only search=exa-lite"))
+
+    def test_gemini_selection_stays_within_the_available_tools(self):
+        saved = self.cli("rankings providers --only deep-research=gemini")
+        self.assertEqual(json.loads(saved), {"deep-research": ["gemini-api"]})
+        self.assertIn("gemini-api unavailable", self.cli("rankings deep-research", success=False))
+
+    def test_bad_configuration_never_restores_defaults(self):
+        self.config.parent.mkdir()
+        for source in ("{", "null", '{"providers":null}', '{"providers":{"search":["typo"]}}'):
+            self.config.write_text(source)
+            self.assertIn(str(self.config), self.cli("rankings search", success=False))
+            self.assertEqual(self.config.read_text(), source)
+
+    def test_no_benchmark_outside_selection(self):
+        self.cli("rankings providers --only extract=scrapling")
+        error = self.cli("rankings benchmark extract --only extract=firecrawl", success=False)
+        self.assertIn("no overlap", error)
+
+
+if __name__ == "__main__":
+    unittest.main()

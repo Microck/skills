@@ -19,13 +19,21 @@ It prints JSON and changes nothing. `areas` lists what research can do, each wit
 
 Each tool lists `installed`, `signed_in` (`true`, or `null` when unknown), `install` (for this platform), `account` (null when none is needed), `env`, `verify` and `signup`. `prerequisites` lists npm, uv and go, which several installs need.
 
-If the user asked about one area, work on that area only.
+`providers` shows saved limits on ranked lookups. A tool can be ready and still be excluded. If the user asked about one area, work on that area only. For a provider preference alone, use [saved choices](rankings.md#save-provider-choices) without installing anything or marking setup complete.
 
 ## 2. Make one plan and ask once
 
-Build the whole plan before asking anything:
+Offer to keep existing tools, fill specific gaps or set up all requested areas. Leave disabled categories off unless the user asks to change them.
 
-1. **Installs that need no account.** For each missing area, pick the first tool whose `account` is null, else the first tool. Add any prerequisite its install command needs. Web search and page reading work with Keenable and Scrapling alone, so a user with no accounts still gets a working setup.
+- **Hugging Face.** The `huggingface` area checks for the [`hf` CLI](https://huggingface.co/docs/huggingface_hub/v2.8.0/guides/cli). A connected Hugging Face MCP or the public Hub API can already cover public searches. Skip installation when those suffice.
+- **X.** Public reads through [x.md](https://x.pcstyle.dev) need no installation. For [x-cli](x.md#x-cli), check for an existing `x` command before installing [tamnd/x-cli](https://github.com/tamnd/x-cli/releases/tag/v0.5.0). Keep any unrelated executable intact. With Go, use `go install github.com/tamnd/x-cli/cmd/x@v0.5.0` after setup approval. Verify the offline example in the guide. Offer [official xurl](x.md#official-x-cli) only on request and check API costs before use.
+- **Research depth.** [Deep research](deep-research.md#starting-deep-research) can start when a question warrants it. Request [Ultra research](ultra-research.md) explicitly for independent parallel investigations, clean-reset refinement waves and a separate evaluator. For example, “Ultra research whether the migration still pays off if usage doubles. Use only the supplied invoices and pricing tables.” Both workflows can use direct evidence alone. Neither authorizes extra spending.
+
+For optional hosted jobs, check storage, account access and spending limits before submitting anything. [Gemini Deep Research](deep-research.md#gemini-deep-research) requires server storage. Preview its command without starting a job using `python3 scripts/rankings.py deep-research --only deep-research=gemini --offline`.
+
+Build the install plan only for the remaining gaps:
+
+1. **Installs.** For each requested area, consider only tools the user's provider choices allow. Prefer a tool whose `account` is null. Include any prerequisites. Keenable and Scrapling can cover web search and page reading without accounts.
 2. **Sign-ins.** Areas that need an account to work at all (GitHub, visual video), plus optional accounts that add coverage, such as a second search provider. List optional accounts as optional.
 3. **Downloads.** For local transcription, run `python3 scripts/rankings.py transcribe` and name the top model that fits, with its size.
 
@@ -61,13 +69,13 @@ Never write a key to `~/.config/micr-research/config.json`, a log or the reply. 
 
 1. Run the `verify` command of every tool you installed or signed in to, and read the result. A tool that is installed but fails to run is not ready.
 2. Run `python3 scripts/configure.py` again, with the PATH prefix above, and take the final status of each area from this run and step 1, not from memory.
-3. Record the outcome so the setup notice stops:
+3. Record the outcome so the setup notice stops. For example, if the user declined only hosted research jobs and the Hub CLI, run the following command.
 
 ```sh
-python3 scripts/configure.py save --skip AREA,AREA
+python3 scripts/configure.py save --skip deep-research,huggingface
 ```
 
-List the areas the user declined after `--skip`, or omit it.
+Use area IDs from the report. Each save replaces the skip list, so include earlier declines that still apply. Omit `--skip` to clear the list. Skipping an area suppresses setup offers. To prevent new hosted research jobs, save `deep-research=none` through [provider choices](rankings.md#save-provider-choices).
 
 4. Reply with a table of areas and their final status. Name anything that failed and the one command or step that would fix it. If PATH changed, tell the user to start a new agent session so research can find the new tools.
 

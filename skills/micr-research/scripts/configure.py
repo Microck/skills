@@ -74,14 +74,17 @@ TOOLS = {
                    signup="https://www.reddit.com/prefs/apps",
                    note="Works without an account through the Arctic Shift archive; "
                         "`reddit auth login --client-id ID --client-secret-stdin` adds live Reddit search."),
+    "hf": dict(install=f"{UV} huggingface_hub", account=None, verify="hf models ls --help", signup=None,
+               note="Public Hub searches need no login. A connected Hugging Face MCP may already cover them."),
     "yt-dlp": dict(install=f"{UV} 'yt-dlp[default]'", account=None, verify="yt-dlp --version", signup=None),
     "ffmpeg": dict(install={"darwin": "brew install ffmpeg", "linux": "sudo apt-get install -y ffmpeg",
                             "windows": "winget install --id Gyan.FFmpeg"},
                    account=None, verify="ffmpeg -version", signup=None),
     "gemini-api": dict(install={"darwin": "curl -fsSL https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh | bash", "linux": "curl -fsSL https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh | bash",
                                 "windows": 'powershell -c "iwr -useb https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.ps1 | iex"'},
-                       account="gemini-api configure --api-key KEY", env="GEMINI_API_KEY", verify="gemini-api whoami",
-                       signup="https://aistudio.google.com/apikey"),
+                       account="gemini-api configure", env="GEMINI_API_KEY", verify="gemini-api whoami",
+                       signup="https://aistudio.google.com/apikey",
+                       note="Check Deep Research access, storage permission and budget separately."),
     "context-dev": dict(install="go install github.com/context-dot-dev/context-dev-cli/cmd/context-dev@latest", account="set CONTEXT_DEV_API_KEY", env="CONTEXT_DEV_API_KEY",
                         verify="context-dev --help", signup="https://context.dev/signup",
                         note="Search and page reads work without a key; deep research needs one."),
@@ -90,12 +93,14 @@ TOOLS = {
 # Areas group tools by what the user gets. An area is usable when any one of
 # its tools is; `without` says what research loses while it is missing.
 AREAS = (
-    ("web-search", "Web search", ("keenable", "firecrawl", "tvly", "parallel-cli", "linkup", "bx", "octen", "kagi"),
-     "Lookups fall back to keyless rate-limited search, or fail when that limit is reached."),
-    ("extraction", "Reading pages and documents", ("keenable", "scrapling", "firecrawl", "tvly", "markit"),
+    ("web-search", "Web search", ("keenable", "firecrawl", "tvly", "parallel-cli", "linkup", "bx", "octen", "kagi", "context-dev"),
+     "General web discovery may be unavailable. Known sources and specialist tools can still work."),
+    ("extraction", "Reading pages and documents", ("keenable", "scrapling", "firecrawl", "tvly", "markit", "context-dev", "parallel-cli"),
      "Pages behind scripts or bot checks and PDFs can't be read."),
     ("github", "GitHub code and repositories", ("gh", "gitquarry"),
      "Code search, repository discovery and issue checks are skipped."),
+    ("huggingface", "Hugging Face Hub CLI", ("hf",),
+     "Hub search needs a connected Hugging Face MCP or the public Hub API."),
     ("reddit", "Reddit discussions", ("reddit",), "Practitioner opinions from Reddit are skipped."),
     ("video", "Video captions", ("yt-dlp",), "What someone said in a video can't be checked."),
     ("transcription", "Local transcription", ("ffmpeg", "transcribe-cpp", "model"),
@@ -185,7 +190,7 @@ def report(config):
             status = "ready"
         areas.append(dict(id=area_id, title=title, status=status, skipped=area_id in skipped,
                           without=without, tools=rows))
-    return dict(platform=system,
+    return dict(platform=system, providers=config.get("providers", {}),
                 prerequisites={name: dict(installed=bool(shutil.which(name)), install=_for_platform(cmd, system))
                                for name, cmd in PREREQUISITES.items()},
                 areas=areas)
@@ -243,4 +248,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (ValueError, OSError) as exc:
+        sys.exit(str(exc))

@@ -20,7 +20,7 @@ from aa_rankings import fetch_rankings
 from provider_benchmarks import benchmark
 import configure
 import credits
-from state import CACHE, load_config, permit_refresh, read_json, recently_written, store, update_config
+from state import CACHE, CONFIG_PATH, load_config, permit_refresh, read_json, recently_written, store, update_config
 import transcription
 
 REFERENCES = Path(__file__).resolve().parents[1] / "references"
@@ -98,8 +98,11 @@ ROUTES = {
                ("linkup", '--json search "QUERY" --depth fast --output search-results --include-images --max-results 5'),
                ("bx", 'images "QUERY" --count 5')],
     "papers": [("firecrawl", 'research search-papers "QUERY" --limit 5 --json', None), *NEEDLE_SEARCH],
-    "deep-research": [("parallel-cli", 'research run "QUESTION" --processor lite-fast --text'),
-                      ("context-dev", 'web answers --task "QUESTION" --mode ultra')],
+    "deep-research": [
+        ("parallel-cli", 'research run "QUESTION" --processor lite-fast --text --no-wait --json'),
+        ("context-dev", 'answer "QUESTION" --mode ultra --json'),
+        ("gemini-api", 'agent run "QUESTION" --agent deep-research-preview-04-2026 --background --stream=false -o json'),
+    ],
 }
 
 
@@ -277,8 +280,10 @@ SEARCH_FAMILIES = {"exa": ("exa", "exa-lite"), "perplexity": ("pplx", "perplexit
 MODE_FAMILY = {mode: modes[0] for modes in SEARCH_FAMILIES.values() for mode in modes}
 
 
-def provider_selections(options):
-    aliases = {"perplexity": "pplx", "chatgpt": "openai", "anthropic": "ant", "claude": "ant", "brave": "bx", "tavily": "tvly", "parallel": "parallel-cli", "context.dev": "context-dev"}
+def provider_selections(options, saving=False):
+    aliases = {"perplexity": "pplx", "chatgpt": "openai", "anthropic": "ant", "claude": "ant",
+               "brave": "bx", "tavily": "tvly", "parallel": "parallel-cli", "context.dev": "context-dev",
+               "gemini": "gemini-api"}
     selections = {}
     for option in options:
         category, sep, names = option.partition("=")
@@ -286,10 +291,17 @@ def provider_selections(options):
             raise ValueError(f"Use --only CATEGORY=PROVIDER,... with a category from {', '.join(ROUTES)}.")
         if category in selections:
             raise ValueError(f"Give one --only list for {category}.")
+        names = names.strip().lower()
+        if saving and names == "default":
+            selections[category] = None
+            continue
+        if names == "none":
+            selections[category] = set()
+            continue
         supported = provider_names(category)
         selected = set()
         for name in names.split(","):
-            name = name.strip().lower()
+            name = name.strip()
             if category in NEEDLE_METRICS and name in SEARCH_FAMILIES:
                 selected.update(SEARCH_FAMILIES[name])
                 continue
@@ -302,6 +314,32 @@ def provider_selections(options):
     return selections
 
 
+def saved_selections(config):
+    # Stored IDs are exact modes. Re-parsing "exa" as a family would enable Lite
+    # for a user who saved only exa-auto.
+    saved = config.get("providers", {})
+    if not isinstance(saved, dict):
+        raise ValueError(f"Expected a providers object in {CONFIG_PATH}.")
+    for category, names in saved.items():
+        supported = provider_names(category) if category in ROUTES else None
+        if (not supported or not isinstance(names, list)
+                or any(not isinstance(name, str) or name not in supported for name in names)):
+            raise ValueError(f"Invalid provider list for {category} in {CONFIG_PATH}.")
+    return {category: set(names) for category, names in saved.items()}
+
+
+def configure_providers(config, selections, requested):
+    for category, names in requested.items():
+        if names is None:
+            selections.pop(category, None)
+        else:
+            selections[category] = names
+    config["providers"] = {key: sorted(names) for key, names in selections.items()}
+    if requested:
+        store(CONFIG_PATH, config)
+    print(json.dumps(config["providers"], indent=2))
+
+
 # Apache Ant, the older Python OpenAI CLI and Jina's neural-search server
 # can occupy these names. Verify the matching command before offering a route.
 CLI_HELP = {
@@ -311,28 +349,48 @@ CLI_HELP = {
 }
 
 
-def matches_search_cli(name, path):
-    if name not in CLI_HELP:
-        return True
-    args, marker = CLI_HELP[name]
+def supports(path, args, *markers):
     try:
         help_text = subprocess.run([path, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    stdin=subprocess.DEVNULL, timeout=5, check=True).stdout
     except (OSError, subprocess.SubprocessError):
         return False
-    return marker.encode() in help_text
+    return all(marker.encode() in help_text for marker in markers)
 
 
 def installed_routes(category, selections):
-    names = selections.get(category) or provider_names(category)
+    names = selections.get(category, provider_names(category))
     available = {}
     for name in names:
         if name in API_MODES:
             if credential_for(name):
                 available[name] = sys.executable
-        elif (path := shutil.which(name)) and matches_search_cli(name, path):
+        elif (path := shutil.which(name)) and (name not in CLI_HELP or supports(path, *CLI_HELP[name])):
             available[name] = os.path.abspath(path)
     return available
+
+
+def compatible_routes(category, installed):
+    for route in ROUTES[category]:
+        name = route[0]
+        if name not in installed:
+            continue
+        if category != "deep-research":
+            yield route
+            continue
+        path = installed[name]
+        if name == "parallel-cli" and not supports(path, ("research", "run", "--help"), "--no-wait", "--json"):
+            continue
+        if name == "context-dev" and not supports(path, ("answer", "--help"), "--mode"):
+            if not supports(path, ("web", "answers", "--help"), "--task"):
+                continue
+            route = (name, 'web answers --task "QUESTION" --mode ultra --format json')
+        if name == "gemini-api":
+            if not supports(path, ("agent", "run", "--help"), "--agent", "--background", "--stream"):
+                continue
+            if not supports(path, ("agent", "status", "--help"), "--id"):
+                continue
+        yield route
 
 
 def preferred_search_provider(selections):
@@ -364,7 +422,9 @@ def extract_priority(provider, row, price, price_basis, free_share=0.0):
 
 
 def ranked_routes(category, installed, offline, selections):
-    routes = [route for route in ROUTES[category] if route[0] in installed]
+    routes = list(compatible_routes(category, installed))
+    if not routes:
+        raise ValueError(f"No installed CLI supports the selected {category} commands.")
     accounts = credits.balances({route[0]: installed[route[0]] for route in routes}, offline)
     ranked = []
     if category in NEEDLE_METRICS:
@@ -444,11 +504,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="Use saved rankings without checking public feeds.")
     parser.add_argument("--only", metavar="CATEGORY=NAME,...", action="append", default=[],
-                        help="Limit a category to these providers for this task. Repeat for other categories.")
+                        help="Narrow this task to these providers or none. Repeat for other categories. "
+                             "Use the providers action to save, or CATEGORY=default to reset.")
     parser.add_argument("--languages", metavar="CODES",
                         help="transcribe: comma-separated language codes such as en,es (default: saved, else locale)")
     parser.add_argument("--default", metavar="MODEL", help="transcribe: save MODEL as your default local model")
-    parser.add_argument("action", choices=[*ROUTES, "transcribe", "benchmark"])
+    parser.add_argument("action", choices=[*ROUTES, "providers", "transcribe", "benchmark"])
     parser.add_argument("category", nargs="?", choices=["extract", "images"])
     args = parser.parse_args()
     if (args.languages or args.default) and args.action != "transcribe":
@@ -461,9 +522,20 @@ def main():
     if (args.action == "benchmark") != bool(args.category):
         parser.error("Use a category alone, or benchmark extract / benchmark images.")
     category = args.category or args.action
-    selections = provider_selections(args.only)
-    installed = installed_routes(category, selections)
+    selections = saved_selections(config)
+    requested = provider_selections(args.only, saving=args.action == "providers")
+    if args.action == "providers":
+        configure_providers(config, selections, requested)
+        return 0
+    for key, names in requested.items():
+        allowed = selections.get(key, names)
+        if key == category and allowed and names and allowed.isdisjoint(names):
+            raise ValueError(f"Your selection has no overlap with the saved providers for {category}.")
+        selections[key] = allowed & names
     selected = selections.get(category)
+    if selected == set():
+        raise ValueError(f"Ranked providers are disabled for {category}.")
+    installed = installed_routes(category, selections)
     if selected:
         missing = selected - installed.keys()
         if missing:
