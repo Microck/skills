@@ -1,6 +1,6 @@
 ---
 name: micr-research
-description: Use for external-source questions, including Deep and Ultra research, X/Twitter posts, profiles, or searches (x.md, x-cli, xurl), Hugging Face Hub searches, primary-source investigations, and fact checks with a source limit or no background jobs. For these requests, invoke micr-research before choosing providers or delegating. For a named search or extraction provider, invoke this skill to check its CLI or API availability even when no matching tool is listed. Invoke before WebFetch, search, delegation, or shell lookup for URLs, exact quotes, dates, versions, documentation, GitHub code and repository questions, Reddit discussions, video speech or visuals, news, papers, research and tool comparisons. Skip local code, rewrites, supplied-text summaries and math that need no outside evidence.
+description: Use to set up or explain micr-research, and for external-source questions, including Deep and Ultra research, X/Twitter posts, profiles, or searches (x.md, x-cli, xurl), Hugging Face Hub searches, primary-source investigations, and fact checks with a source limit or no background jobs. For these requests, invoke micr-research before choosing providers or delegating. For a named search or extraction provider, invoke this skill to check its CLI or API availability even when no matching tool is listed. Invoke before WebFetch, search, delegation, or shell lookup for URLs, exact quotes, dates, versions, documentation, GitHub code and repository questions, Reddit discussions, video speech or visuals, news, papers, research and tool comparisons. Skip local code, rewrites, supplied-text summaries and math that need no outside evidence.
 ---
 
 # Research
@@ -15,6 +15,7 @@ description: Use for external-source questions, including Deep and Ultra researc
 - GitHub code or repository → [GitHub](references/github.md). This file gives the tool order for both routes.
 - Questions about what someone **said**, **when they said it**, or **what appears on screen** in a video (including a supplied transcript URL), or transcribing audio → [Media](references/media.md). Use this guide for image and video discovery too.
 - Setting up micr-research, or the user accepted a setup offer → [Setup](references/setup.md).
+- How to use micr-research, what it can do, or how Deep and Ultra differ → answer from the [user guide](README.md) without starting research.
 - Existing run by ID → [Existing runs](references/deep-research.md#existing-runs).
 - Bounded entity list → [Entity discovery](references/entities.md).
 - Other tasks warranting deep research → [Deep research](references/deep-research.md#starting-deep-research).

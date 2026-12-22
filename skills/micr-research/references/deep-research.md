@@ -39,6 +39,8 @@ gemini-api agent run "QUESTION" --agent deep-research-preview-04-2026 --backgrou
 
 Record `.id` and follow [Existing runs](#existing-runs). Confirm the current preview ID and installed `gemini-api agent run --help` if the command is rejected.
 
+The agent needs a key from a project with billing enabled. On a free key, submission fails with HTTP 429 and `limit: 0`. Waiting does not help, even though the CLI suggests a retry. Treat the provider as unavailable and tell the user it needs a paid key.
+
 ### Parallel
 
 Inspect `parallel-cli research processors` and `parallel-cli research run --help`. Keep the query within 15,000 characters to avoid truncation. For example, the ranked lightweight command is:

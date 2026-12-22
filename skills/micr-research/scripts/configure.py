@@ -33,6 +33,16 @@ import transcription
 UV = "uv tool install"
 NPM = "npm install -g"
 
+
+def npm_binary(package):
+    """Install command for a package that downloads its binary after install.
+
+    Recent npm skips those scripts unless the package is named, which leaves a
+    command that is on PATH but can't run. Older npm ignores the flag.
+    """
+    return f"{NPM} --allow-scripts={package} {package}"
+
+
 # One entry per tool. `install` is a command, or a {platform: command} map
 # keyed by "darwin", "linux" and "windows". `account` is None when the tool
 # works without one, else how to sign in. `env` names the API key variable the
@@ -52,7 +62,7 @@ TOOLS = {
                  signup="https://app.tavily.com"),
     "parallel-cli": dict(install={"darwin": "curl -fsSL https://parallel.ai/install.sh | bash",
                                   "linux": "curl -fsSL https://parallel.ai/install.sh | bash",
-                                  "windows": f"{NPM} parallel-web-cli"}, account="parallel-cli login", env="PARALLEL_API_KEY",
+                                  "windows": npm_binary("parallel-web-cli")}, account="parallel-cli login", env="PARALLEL_API_KEY",
                          verify="parallel-cli auth --json", signup="https://platform.parallel.ai"),
     "linkup": dict(install=f"{NPM} linkup-search-cli", account="linkup setup", verify="linkup config",
                    signup="https://app.linkup.so"),
@@ -60,17 +70,17 @@ TOOLS = {
                verify="bx config show-key", signup="https://api-dashboard.search.brave.com"),
     "octen": dict(install=f"{NPM} @octen.ai/cli", account="octen login", verify="octen whoami",
                   signup="https://octen.ai"),
-    "kagi": dict(install=f"{NPM} kagi-cli", account="kagi auth set --session-token TOKEN_URL",
+    "kagi": dict(install=npm_binary("kagi-cli"), account="kagi auth set --session-token TOKEN_URL",
                  verify="kagi auth status", signup="https://kagi.com/api/keys", env="KAGI_API_KEY"),
     "markit": dict(install=f"{NPM} @shiftlabs/markit", account=None, verify="markit --help", signup=None,
                    note="PDF, Office and other documents to Markdown."),
     "gh": dict(install={"darwin": "brew install gh", "linux": "see https://github.com/cli/cli/blob/trunk/docs/install_linux.md",
                         "windows": "winget install --id GitHub.cli"},
                account="gh auth login", verify="gh auth status", signup="https://github.com/signup", env="GH_TOKEN"),
-    "gitquarry": dict(install=f"{NPM} gitquarry", account="gh auth token | gitquarry auth login --token-stdin", env="GITQUARRY_TOKEN",
+    "gitquarry": dict(install=npm_binary("gitquarry"), account="gh auth token | gitquarry auth login --token-stdin", env="GITQUARRY_TOKEN",
                       verify="gitquarry auth status", signup=None,
                       note="Uses a GitHub token; `gh auth token` can supply it."),
-    "reddit": dict(install=f"{NPM} @microck/reddit-cli", account=None, verify="reddit auth status",
+    "reddit": dict(install=npm_binary("@microck/reddit-cli"), account=None, verify="reddit auth status",
                    signup="https://www.reddit.com/prefs/apps",
                    note="Works without an account through the Arctic Shift archive; "
                         "`reddit auth login --client-id ID --client-secret-stdin` adds live Reddit search."),
@@ -201,18 +211,38 @@ def missing_areas(config):
     return [area["title"] for area in report(config)["areas"] if area["status"] == "missing" and not area["skipped"]]
 
 
+# Shown with both versions of the first-run notice, so a new user learns what
+# to ask for even when every tool is already installed. README.md explains the
+# same three depths in full; keep the two in step.
+USAGE = """You can ask in plain English:
+- Quick lookup is the default: "When does Python 3.12 stop getting security fixes?"
+- Deep starts when you ask or when a question needs multi-source work: "Deep research how heat pumps perform below freezing."
+- Ultra runs parallel researchers only when you ask and is much slower: "Ultra research whether self-hosting Sentry pays off for a five-person team."
+
+Tell me which providers to use or avoid, and I'll remember it."""
+
+
 def setup_notice(config):
-    """Offer setup once, until the user has run it, when an area is missing."""
+    """Introduce the skill once, and offer setup if an area is missing.
+
+    Both versions share one ID, so a user sees a single introduction.
+    """
     if "setup" in config:
         return
     missing = missing_areas(config)
     if missing:
-        notice("setup", "\n".join([
-            "some research tools aren't set up on this machine, so this answer used fallbacks where it could.",
-            f"- **Not set up:** {', '.join(missing)}",
-            "",
-            "Want me to set them up? I'll install what I can myself and only ask you when a sign-in is needed.",
-        ]))
+        notice("setup", f"""some research tools aren't set up yet, so this answer used fallbacks where it could.
+- **Not set up:** {', '.join(missing)}
+
+{USAGE}
+
+Want me to set up the missing tools? I install what I can and only ask when a sign-in is needed.""")
+    else:
+        notice("setup", f"""your research tools are installed on this machine.
+
+{USAGE}
+
+Ask "how do I use micr-research?" any time.""")
 
 
 def show_notices(config, offline=False):

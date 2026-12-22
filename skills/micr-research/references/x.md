@@ -1,10 +1,10 @@
 # Public X posts and search
 
-Use [x.md](https://x.pcstyle.dev) for public posts, profiles and search. Send only public terms and canonical links without tracking parameters. For an exact post, read it directly. For a profile, use `/api/v1/profiles/HANDLE?format=json`.
+Use [x.md](https://mdfromx.com) for public posts, profiles and search. Send only public terms and canonical links without tracking parameters. For an exact post, read it directly. For a profile, use `/api/v1/profiles/HANDLE?format=json`.
 
 ```sh
-curl -sSL -D - -G 'https://x.pcstyle.dev/api/v1/posts' --data-urlencode 'url=https://x.com/jack/status/20' --data-urlencode 'format=json' --data-urlencode 'thread=off'
-curl -sSL -D - -G 'https://x.pcstyle.dev/api/v1/search' --data-urlencode 'q=from:NASA' --data-urlencode 'format=json' --data-urlencode 'limit=2'
+curl -sSL -D - -G 'https://mdfromx.com/api/v1/posts' --data-urlencode 'url=https://x.com/jack/status/20' --data-urlencode 'format=json' --data-urlencode 'thread=off'
+curl -sSL -D - -G 'https://mdfromx.com/api/v1/search' --data-urlencode 'q=from:NASA' --data-urlencode 'format=json' --data-urlencode 'limit=2'
 ```
 
 Check the final HTTP status and headers after redirects. Share the [hosted search limits](https://github.com/pc-style/x-md#search-limits) across workers. Allow at most five uncached searches per IP per minute. The live provider also limits each IP to ten requests per 15 minutes across feeds and pages. Respect tighter limits and `Retry-After` on 429 or 503. Report a failed search as unavailable.
@@ -24,9 +24,17 @@ x tweet --data-dir "$scratch" --tier 0 --retries 0 --timeout 12s -o jsonl 'https
 x user --data-dir "$scratch" --tier 0 --retries 0 --timeout 12s -o jsonl NASA
 ```
 
-Tier 0 also supports a limited timeline sample with `x timeline` and the same public flags. Keyword search requires a session. Stay on tier 0 and use x.md for search or a missing CLI when the user permits it. For x-cli-only requests, name the gap and stop.
+Tier 0 also supports a limited timeline sample with `x timeline` and the same public flags. Stay on tier 0 unless the user has allowed their X session. If the CLI is missing, use x.md when the user permits it. For x-cli-only requests, name the gap and stop.
 
-Check the exit status and each record. A JSONL record with `kind: error` is a failed read. Never switch tools to bypass an access denial or rate limit.
+Keyword search requires the user's X session. When they request x-cli search, run `x auth status`. If it reports `session` as `yes` and names the account they expect, search with the default data directory:
+
+```sh
+x search 'from:NASA' -n 3 --retries 0 --timeout 20s -o jsonl
+```
+
+These searches run as that account, so keep them few and small. Automated reads can lead X to limit it. Without a session, use x.md or ask the user to run `x auth import` in their own terminal. Keep cookie values out of the conversation and command arguments.
+
+Check the exit status and each record. A JSONL record with `kind: error` is a failed read. X may answer 403 to the default tweet read from a server address. `--tier oembed` asks X's public embed endpoint for the same post, which returns the text and author but no date or counts, so leave the date unverified. A rate-limit error names its reset time. Wait for it and retry once. Never switch tools to bypass an access denial or rate limit.
 
 ## Official X CLI
 

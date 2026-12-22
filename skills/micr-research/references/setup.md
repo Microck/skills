@@ -23,10 +23,10 @@ Each tool lists `installed`, `signed_in` (`true`, or `null` when unknown), `inst
 
 ## 2. Make one plan and ask once
 
-Offer to keep existing tools, fill specific gaps or set up all requested areas. Leave disabled categories off unless the user asks to change them.
+Offer to keep existing tools, fill specific gaps or set up all requested areas. Also ask whether to always use, or never use, particular providers, and save the answer as [provider choices](rankings.md#save-provider-choices). Leave disabled categories off unless the user asks to change them.
 
 - **Hugging Face.** The `huggingface` area checks for the [`hf` CLI](https://huggingface.co/docs/huggingface_hub/v2.8.0/guides/cli). A connected Hugging Face MCP or the public Hub API can already cover public searches. Skip installation when those suffice.
-- **X.** Public reads through [x.md](https://x.pcstyle.dev) need no installation. For [x-cli](x.md#x-cli), check for an existing `x` command before installing [tamnd/x-cli](https://github.com/tamnd/x-cli/releases/tag/v0.5.0). Keep any unrelated executable intact. With Go, use `go install github.com/tamnd/x-cli/cmd/x@v0.5.0` after setup approval. Verify the offline example in the guide. Offer [official xurl](x.md#official-x-cli) only on request and check API costs before use.
+- **X.** Public reads through [x.md](https://mdfromx.com) need no installation. For [x-cli](x.md#x-cli), check for an existing `x` command before installing [tamnd/x-cli](https://github.com/tamnd/x-cli/releases/tag/v0.5.0). Keep any unrelated executable intact. After setup approval, use `go install github.com/tamnd/x-cli/cmd/x@v0.5.0` if Go is present. Otherwise download the archive for this platform and `checksums.txt` from that release, check the archive with `sha256sum -c --ignore-missing checksums.txt` (`shasum -a 256` on macOS), and put `x` in `~/.local/bin`. Public reads need no account. Verify the offline example in the guide. Offer [official xurl](x.md#official-x-cli) only on request and check API costs before use.
 - **Research depth.** [Deep research](deep-research.md#starting-deep-research) can start when a question warrants it. Request [Ultra research](ultra-research.md) explicitly for independent parallel investigations, clean-reset refinement waves and a separate evaluator. For example, “Ultra research whether the migration still pays off if usage doubles. Use only the supplied invoices and pricing tables.” Both workflows can use direct evidence alone. Neither authorizes extra spending.
 
 For optional hosted jobs, check storage, account access and spending limits before submitting anything. [Gemini Deep Research](deep-research.md#gemini-deep-research) requires server storage. Preview its command without starting a job using `python3 scripts/rankings.py deep-research --only deep-research=gemini --offline`.
@@ -44,6 +44,8 @@ Don't skip areas or accounts on the user's behalf because they cost money. Name 
 ## 3. Install
 
 Run the approved install commands yourself, in parallel when they don't share a package manager. Install prerequisites first. When an `install` value starts with `see`, open that page, find the official command for this platform and run it.
+
+`scrapling install` needs root on Linux to add browser libraries. Without it, download only the browsers with `~/.local/share/uv/tools/scrapling/bin/python -m patchright install chromium` and the same command with `playwright`, then test one page with `scrapling extract fetch`.
 
 Some installers put tools in `~/.local/bin` or `~/.cargo/bin` and add those folders to PATH only for new shells. Prefix later commands in this session with `export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH";` so the checks below can find them.
 
@@ -77,7 +79,7 @@ python3 scripts/configure.py save --skip deep-research,huggingface
 
 Use area IDs from the report. Each save replaces the skip list, so include earlier declines that still apply. Omit `--skip` to clear the list. Skipping an area suppresses setup offers. To prevent new hosted research jobs, save `deep-research=none` through [provider choices](rankings.md#save-provider-choices).
 
-4. Reply with a table of areas and their final status. Name anything that failed and the one command or step that would fix it. If PATH changed, tell the user to start a new agent session so research can find the new tools.
+4. Reply with a table of areas and their final status, then the three depths from the [user guide](../README.md#choosing-a-depth) with one example request each, and any provider choices you saved. Name anything that failed and the one command or step that would fix it. If PATH changed, tell the user to start a new agent session so research can find the new tools.
 
 ## Missing tool during a task
 

@@ -67,6 +67,24 @@ class RoutingTests(unittest.TestCase):
         error = self.cli("rankings benchmark extract --only extract=firecrawl", success=False)
         self.assertIn("no overlap", error)
 
+    def test_first_run_introduces_the_skill_once(self):
+        def first_run():
+            run = subprocess.run([sys.executable, "scripts/configure.py", "notice"], env=self.env,
+                                 cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            return run.stderr
+
+        intro = first_run()
+        for expected in ("NOTICE [setup]", "Not set up:** ", "Deep research ", "Ultra research ", "providers to use or avoid"):
+            self.assertIn(expected, intro)
+        self.assertEqual(first_run(), "")
+
+    def test_declining_setup_silences_the_introduction(self):
+        self.cli("configure save --skip all")
+        run = subprocess.run([sys.executable, "scripts/configure.py", "notice"], env=self.env,
+                             cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+
 
 if __name__ == "__main__":
     unittest.main()
