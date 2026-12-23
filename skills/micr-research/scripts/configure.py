@@ -31,6 +31,7 @@ import credits
 from search_api import MODES as API_MODES, credential_for
 from state import CACHE, load_config, notice, now, update_config
 import transcription
+import webxtract
 
 UV = "uv tool install"
 NPM = "npm install -g"
@@ -58,6 +59,9 @@ TOOLS = {
                      note="Searches and fetches pages without an account; `keenable login` raises the rate limit."),
     "scrapling": dict(install=f"{UV} 'scrapling[fetchers,shell]' && scrapling install", account=None,
                       verify="scrapling --help", signup=None, note="Local extraction, no account."),
+    "webxtract": dict(install="python3 scripts/webxtract.py --update", account=None,
+                      verify="python3 scripts/webxtract.py https://www.iana.org/domains/reserved", signup=None,
+                      note="Local extraction, no account. Needs Node.js 22.13 or later and keeps itself up to date."),
     "firecrawl": dict(install=f"{NPM} firecrawl-cli", account="firecrawl login", env="FIRECRAWL_API_KEY",
                       verify="firecrawl view-config", signup="https://www.firecrawl.dev/app/api-keys"),
     "tvly": dict(install=f"{NPM} @tavily/cli", account="tvly login", env="TAVILY_API_KEY", verify="tvly auth",
@@ -105,7 +109,7 @@ TOOLS = {
 # Everyday names, because a new user can't guess that `bx` is Brave. The user
 # guide lists the same tools; tests/test-routing.py checks that none is missing.
 LABELS = {
-    "keenable": "Keenable", "scrapling": "Scrapling", "firecrawl": "Firecrawl", "tvly": "Tavily",
+    "keenable": "Keenable", "scrapling": "Scrapling", "webxtract": "Webxtract", "firecrawl": "Firecrawl", "tvly": "Tavily",
     "parallel-cli": "Parallel", "linkup": "Linkup", "bx": "Brave", "octen": "Octen", "kagi": "Kagi",
     "markit": "markit", "gh": "GitHub CLI", "gitquarry": "gitquarry", "reddit": "reddit-cli",
     "hf": "Hugging Face", "yt-dlp": "yt-dlp", "ffmpeg": "FFmpeg", "gemini-api": "Gemini",
@@ -131,7 +135,7 @@ def display_names(names):
 AREAS = (
     ("web-search", "Web search", ("keenable", "firecrawl", "tvly", "parallel-cli", "linkup", "bx", "octen", "kagi", "context-dev"),
      "General web discovery may be unavailable. Known sources and specialist tools can still work."),
-    ("extraction", "Pages and PDFs", ("keenable", "scrapling", "firecrawl", "tvly", "markit", "context-dev", "parallel-cli"),
+    ("extraction", "Pages and PDFs", ("keenable", "webxtract", "scrapling", "firecrawl", "tvly", "markit", "context-dev", "parallel-cli"),
      "Pages behind scripts or bot checks and PDFs can't be read."),
     ("github", "GitHub", ("gh", "gitquarry"),
      "Code search, repository discovery and issue checks are skipped."),
@@ -185,6 +189,7 @@ def _transcription_parts(config):
 def report(config):
     system = _platform()
     on_path = {name: bool(shutil.which(name)) for name in TOOLS}
+    on_path["webxtract"] = bool(webxtract.installed())  # A library the skill keeps, not a command.
     # A cached balance proves the account works without running anything.
     known = credits.balances({name: name for name, found in on_path.items() if found}, offline=True)
     tools = {}

@@ -30,6 +30,7 @@ EXTRACTION_COMMANDS = {
     ),
     "parallel-cli": ("extract", "{target}", "--full-content", "--no-excerpts", "--json"),
     "scrapling": ("extract", "get", "{target}", "{output}", "--no-stealthy-headers"),
+    "webxtract": (str(Path(__file__).with_name("webxtract.py")), "{target}"),
     "tvly": ("extract", "{target}", "--format", "markdown", "--json"),
 }
 
@@ -149,7 +150,7 @@ def keenable_body(output):
 def extraction_text(provider, output):
     if provider == "keenable":
         return keenable_body(output)
-    if provider == "scrapling":
+    if provider in ("scrapling", "webxtract"):
         return output
     payload = json_response(output)
     if provider in EXTRACTION_FIELDS:

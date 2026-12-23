@@ -22,7 +22,11 @@ import configure
 import credits
 from state import CACHE, CONFIG_PATH, load_config, permit_refresh, read_json, recently_written, store, update_config
 import transcription
+import webxtract
 
+# Free extractors that run on this machine, best first. They follow the hosted
+# ones, which can also read pages that need a browser or refuse simple requests.
+LOCAL_EXTRACTORS = ("webxtract", "scrapling")
 REFERENCES = Path(__file__).resolve().parents[1] / "references"
 DAY = timedelta(days=1)
 WEEK = timedelta(days=7)
@@ -90,6 +94,7 @@ ROUTES = {
         ("keenable", 'fetch "URL" --live'), ("context-dev", 'web web-crawl-md --url "URL" --max-depth 0 --max-pages 1 --use-main-content-only --wait-for-ms 0'),
         ("firecrawl", 'scrape "URL" --only-main-content'), ("parallel-cli", 'extract "URL" --full-content'),
         ("tvly", 'extract "URL" --format markdown --json'),
+        ("webxtract", 'scripts/webxtract.py "URL"'),
         ("scrapling", 'extract get "URL" page.txt --no-stealthy-headers'),
     ],
     "news": [("firecrawl", 'search "QUERY" --sources news', None), ("tvly", 'search "QUERY" --topic news --json', None), *NEEDLE_SEARCH],
@@ -228,7 +233,7 @@ def published_scores(offline):
 
 
 def validate_extract_prices(prices):
-    hosted = {provider for provider, _ in ROUTES["extract"]} - {"scrapling"}
+    hosted = {provider for provider, _ in ROUTES["extract"]} - set(LOCAL_EXTRACTORS)
     if not isinstance(prices, dict) or prices.keys() - hosted:
         raise ValueError("Extraction prices must map supported hosted CLI names to USD per 1,000 requests.")
     for provider, price in prices.items():
@@ -365,6 +370,9 @@ def installed_routes(category, selections):
         if name in API_MODES:
             if credential_for(name):
                 available[name] = sys.executable
+        elif name == "webxtract":
+            if webxtract.installed():
+                available[name] = sys.executable
         elif (path := shutil.which(name)) and (name not in CLI_HELP or supports(path, *CLI_HELP[name])):
             available[name] = os.path.abspath(path)
     return available
@@ -406,8 +414,8 @@ def preferred_search_provider(selections):
 
 
 def extract_priority(provider, row, price, price_basis, free_share=0.0):
-    if provider == "scrapling":
-        return (3,), "local fallback"
+    if provider in LOCAL_EXTRACTORS:
+        return (3, LOCAL_EXTRACTORS.index(provider)), "free, runs locally"
     passed, total = (row["passed"], row["total"]) if row else (0, 0)
     rate = passed / total if total else 0
     price_note = "price unknown" if price is None else f"{price_basis} ${price:g}/1k requests"
@@ -540,7 +548,7 @@ def main():
         missing = selected - installed.keys()
         if missing:
             for name in sorted(missing):
-                reason = f"set {API_MODES[name][0]}" if name in API_MODES else "CLI missing or incompatible on PATH"
+                reason = f"set {API_MODES[name][0]}" if name in API_MODES else "CLI missing or incompatible"
                 print(f"{name} unavailable for {category}: {reason}.", file=sys.stderr)
     if not installed:
         qualifier = "selected" if selected else "supported"
@@ -560,7 +568,7 @@ def main():
         saved.update({name: dict(row, as_of=today) for name, row in complete.items()})
         store(CACHE / f"{category}.json", {"schema": 1, "as_of": today, "categories": {category: saved}})
     for rank, (_, provider, command, evidence) in enumerate(ranked_routes(category, installed, args.offline, selections), start=1):
-        executable = shlex.quote(installed[provider]) if provider in API_MODES else provider
+        executable = shlex.quote(installed[provider]) if provider in API_MODES or provider == "webxtract" else provider
         print(f"{rank}. {executable} {command}  [{evidence}]")
     sys.stdout.flush()  # Keep the notice after the list when both streams share a terminal.
     configure.show_notices(config, args.offline)

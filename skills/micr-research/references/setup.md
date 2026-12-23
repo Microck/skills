@@ -34,7 +34,7 @@ For optional hosted jobs, check storage, account access and spending limits befo
 
 Build the install plan only for the remaining gaps:
 
-1. **Installs.** For each requested area, consider only tools the user's provider choices allow. Prefer a tool whose `account` is null. Include any prerequisites. Keenable and Scrapling can cover web search and page reading without accounts.
+1. **Installs.** For each requested area, consider only tools the user's provider choices allow. Prefer a tool whose `account` is null. Include any prerequisites. Keenable, Webxtract and Scrapling can cover web search and page reading without accounts.
 2. **Sign-ins.** Areas that need an account to work at all (GitHub, visual video), plus optional accounts that add coverage, such as a second search provider. List optional accounts as optional.
 3. **Downloads.** For local transcription, run `python3 scripts/rankings.py transcribe` and name the top model that fits, with its size.
 
@@ -47,6 +47,8 @@ Don't skip areas or accounts on the user's behalf because they cost money. Name 
 Run the approved install commands yourself, in parallel when they don't share a package manager. Install prerequisites first. When an `install` value starts with `see`, open that page, find the official command for this platform and run it.
 
 `scrapling install` needs root on Linux to add browser libraries. Without it, download only the browsers with `~/.local/share/uv/tools/scrapling/bin/python -m patchright install chromium` and the same command with `playwright`, then test one page with `scrapling extract fetch`.
+
+Webxtract is a library that the skill downloads and runs itself, so there is no `webxtract` command on PATH. Its install command also updates it, and each use checks npm for a newer version at most once an hour.
 
 Some installers put tools in `~/.local/bin` or `~/.cargo/bin` and add those folders to PATH only for new shells. Prefix later commands in this session with `export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH";` so the checks below can find them.
 

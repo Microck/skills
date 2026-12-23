@@ -82,7 +82,7 @@ Use `--only search=perplexity` to rank both the native standard mode and the key
 
 ## Extraction costs
 
-`extract` lists installed hosted CLIs first. A hosted provider qualifies for price-first ranking after at least three completed benchmark cases and an 80% passage-retrieval rate. Among qualifying providers, the lowest estimated USD per 1,000 usable pages wins. Divide the rate per 1,000 one-page requests by the observed pass rate. This estimate assumes the listed rate for each attempt. Equal estimates favor preserving the highest-ranked installed search provider for search. Reliable hosts with unknown prices come next, followed by other hosted options. Scrapling is the final local fallback.
+`extract` lists installed hosted CLIs first. A hosted provider qualifies for price-first ranking after at least three completed benchmark cases and an 80% passage-retrieval rate. Among qualifying providers, the lowest estimated USD per 1,000 usable pages wins. Divide the rate per 1,000 one-page requests by the observed pass rate. This estimate assumes the listed rate for each attempt. Equal estimates favor preserving the highest-ranked installed search provider for search. Reliable hosts with unknown prices come next, followed by other hosted options. Webxtract and then Scrapling come last. Both are free and run on this machine, but they fetch pages from your own connection without a browser, so some sites refuse them. To use a free one first, limit extraction to it, for example `--only extract=webxtract`.
 
 The bundled rates use ordinary single-page Markdown extraction, checked November 23, 2026. Monthly plan estimates assume full use of the included credits. Unused free allowances, overages and negotiated rates can change the order.
 

@@ -65,6 +65,17 @@ class RoutingTests(unittest.TestCase):
             self.assertIn(str(self.config), self.cli("rankings search", success=False))
             self.assertEqual(self.config.read_text(), source)
 
+    def test_webxtract_is_offered_only_once_installed(self):
+        self.env["XDG_DATA_HOME"] = self.env["HOME"]
+        self.assertIn("webxtract unavailable", self.cli("rankings extract --only extract=webxtract", success=False))
+        folder = Path(self.env["HOME"]) / "micr-research" / "webxtract"
+        folder.mkdir(parents=True)
+        (folder / "current.json").write_text('{"version": "0.0.5", "file": "webxtract-0.0.5.mjs"}')
+        (folder / "webxtract-0.0.5.mjs").touch()
+        node = Path(self.env["HOME"]) / "node"
+        node.touch(0o755)
+        self.assertIn("scripts/webxtract.py", self.cli("rankings extract --only extract=webxtract"))
+
     def test_no_benchmark_outside_selection(self):
         self.cli("rankings providers --only extract=scrapling")
         error = self.cli("rankings benchmark extract --only extract=firecrawl", success=False)

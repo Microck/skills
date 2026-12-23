@@ -6,7 +6,7 @@ The logos in [introduction.html](introduction.html) identify the tools. They bel
 | --- | --- |
 | [Lobe Icons](https://github.com/lobehub/lobe-icons) 1.107.0, MIT license below | Firecrawl, Tavily, Brave, Kagi, GitHub, Hugging Face, Gemini, Exa, Perplexity, DeepSeek, Google, Bing |
 | [Simple Icons](https://github.com/simple-icons/simple-icons) 16.41.0, CC0 1.0 | FFmpeg |
-| The project's own site or repository | Keenable, Parallel, Linkup, Octen, Context.dev, WebIQ (Microsoft), You.com, Seltz, yt-dlp |
+| The project's own site or repository | Keenable, Parallel, Linkup, Octen, Context.dev, WebIQ (Microsoft), You.com, Seltz, yt-dlp, Webxtract (MIT) |
 | Traced from the project's own PNG | Scrapling, gitquarry, reddit-cli |
 | Traced from the maker's PNG, because the project has no logo | markit (Shift Labs), transcribe.cpp (Handy) |
 

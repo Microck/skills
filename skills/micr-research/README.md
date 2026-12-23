@@ -23,7 +23,7 @@ You don't need all of these. One tool per row is enough, except transcription, w
 | Web search, news and papers | Keenable (`keenable`), Context.dev (`context-dev`) | Firecrawl (`firecrawl`), Tavily (`tvly`), Parallel (`parallel-cli`), Linkup (`linkup`), Brave (`bx`), Octen (`octen`), Kagi (`kagi`), Perplexity (`pplx`), Jina (`jina`), TinyFish (`tinyfish`), OpenAI (`openai`), Anthropic (`ant`) |
 | Web search with only an API key | - | Exa, Perplexity, WebIQ, You.com, DeepSeek, Seltz, Kagi, Google via Serper, Bing via SearchAPI |
 | Images | - | Firecrawl, Tavily, Linkup, Brave |
-| Reading pages and documents | Keenable, Context.dev, Scrapling (`scrapling`), markit (`markit`) | Firecrawl, Tavily, Parallel |
+| Reading pages and documents | Keenable, Context.dev, Webxtract (`webxtract`), Scrapling (`scrapling`), markit (`markit`) | Firecrawl, Tavily, Parallel |
 | GitHub code and repositories | - | GitHub CLI (`gh`), gitquarry (`gitquarry`) |
 | Hugging Face Hub | Hugging Face (`hf`) | - |
 | Reddit | reddit-cli (`reddit`) | - |

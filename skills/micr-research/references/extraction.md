@@ -1,6 +1,6 @@
 # Extraction and additional search indexes
 
-For a known web page, use the ranked hosted extractors even when another provider found the URL. Use local Scrapling if the available hosted routes cannot supply the requested passage. For local files, raw source, JSON, APIs and exact bytes, use the local/raw reader rather than a hosted article extractor. For known package or preprint metadata, query the registry API directly instead of scraping web pages (e.g. `npm view PKG version time --json`, `curl -fsSL https://pypi.org/pypi/PKG/json`, `curl -fsSL https://crates.io/api/v1/crates/NAME`, or `curl -fsSL 'https://export.arxiv.org/api/query?id_list=ID'`); match the record to the claim, since a GitHub release and a package publication can have different dates and versions. For Reddit content use [Reddit](reddit.md), never these tools.
+For a known web page, use the ranked hosted extractors even when another provider found the URL. Use local [Webxtract](#webxtract), then Scrapling, if the available hosted routes cannot supply the requested passage. For local files, raw source, JSON, APIs and exact bytes, use the local/raw reader rather than a hosted article extractor. For known package or preprint metadata, query the registry API directly instead of scraping web pages (e.g. `npm view PKG version time --json`, `curl -fsSL https://pypi.org/pypi/PKG/json`, `curl -fsSL https://crates.io/api/v1/crates/NAME`, or `curl -fsSL 'https://export.arxiv.org/api/query?id_list=ID'`); match the record to the claim, since a GitHub release and a package publication can have different dates and versions. For Reddit content use [Reddit](reddit.md), never these tools.
 
 If the requested output is a page summary, a single-page answer or a translation rather than source extraction, follow [Kagi page questions and transformations](kagi.md#page-questions-and-transformations). Keep generated summaries distinct from source text.
 
@@ -73,6 +73,19 @@ markit convert report.pdf -q
 Defuddle extracts article content; it is not a search index. Prefer supplied/local HTML when request-header control matters. Some asynchronous extractors call third-party APIs, so do not promise offline operation without checking the active extractor.
 
 Markit converts documents and URLs; it is distinct from `markitdown-mcp`. Images/audio can invoke configured paid models. Inspect the input format and converter before sending private material or starting transcription. Do not use `config show` to diagnose access because settings can include secrets.
+
+## Webxtract
+
+```bash
+python3 scripts/webxtract.py 'https://example.com/article'
+python3 scripts/webxtract.py page.html --url 'https://example.com/article'
+```
+
+[Webxtract](https://github.com/taehnkim/webxtract) is free, needs no account and runs locally. It prints the title, authors, publication date and source, then the main text as Markdown. Use the second form for HTML you already have, such as a page saved by Scrapling's browser. It doesn't run page scripts, so a page that needs a browser gives little or no text, and the command says so.
+
+The title, authors and date come from a small machine learning model. Treat them as leads and [verify a date](#verify-a-publication-date) that matters. On Wikipedia, for example, the date is when the article was created.
+
+The skill keeps Webxtract on the latest npm release: each run checks for a new version if the last check is over an hour old, and keeps the old version if the new one fails a test page. `python3 scripts/webxtract.py --update` installs it or checks at once.
 
 ## Scrapling
 
