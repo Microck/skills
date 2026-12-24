@@ -10,7 +10,7 @@ Ask any research question after installing the skill. At the end of the first an
 
 | | Quick lookup | Deep | Ultra |
 | --- | --- | --- | --- |
-| **What it does** | Checks one or a few sources directly. | Runs sustained multi-source work and verifies claims against primary sources. | Independent researchers work in parallel, a separate evaluator compares their reports, and waves repeat until further waves stop improving the answer. Much slower and uses many more model tokens than Deep. |
+| **What it does** | Checks one or a few sources directly. | Runs sustained multi-source work and verifies claims against primary sources. | Splits multi-part questions across parallel specialists (or pairs independent full-scope researchers), merges unique findings without discarding drafts, then runs a fresh primary-source Red-Team audit and targeted gap patches in place. Roughly 2-2.5x slower and uses ~2x the output tokens of Deep. |
 | **When to use it** | Facts, dates, versions, quotes, or simple comparisons. | Multi-part questions, many primary sources, or conflicting claims. | Complex decisions where you want independent verification and can wait longer. |
 | **How to ask** | The default for most questions, such as "When was the latest ripgrep release?" | Starts when you ask, or by itself when needed, and the agent says so first. Say "no deep research" to prevent it. Example: "Deep research how mobile carriers handle international eSIM roaming." | Starts only when you ask, such as "Ultra research whether moving a 20 TB warehouse from Redshift to ClickHouse lowers total cost." |
 
