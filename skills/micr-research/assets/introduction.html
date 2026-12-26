@@ -17,7 +17,7 @@ p{margin:0}
 .depths b{display:block;font-size:15px;font-weight:600}
 .depths q{display:block;margin-top:4px;text-wrap:pretty}
 .l{fill:none;stroke:var(--muted-foreground);stroke-opacity:.55;stroke-width:1.25}
-.s{fill:var(--muted-foreground)}.r{fill:var(--foreground)}.a{fill:var(--primary)}
+.s{fill:var(--muted-foreground)}.r{fill:var(--foreground)}.v{fill:none;stroke:var(--foreground);stroke-width:1.4}.a{fill:var(--primary)}
 .lead{margin:36px 0 8px;font-size:15px;font-weight:600}
 .row{display:grid;grid-template-columns:132px 1fr;gap:16px;padding:9px 0;border-top:1px solid var(--border)}
 .row>span{padding:3px 0}
@@ -122,12 +122,12 @@ copy.onclick=async()=>{
   try{await navigator.clipboard.writeText(out.textContent);copy.textContent="Copied"}
   catch{getSelection().selectAllChildren(out);copy.textContent=document.execCommand("copy")?"Copied":navigator.platform.startsWith("Mac")?"Press ⌘C":"Press Ctrl+C"}
 };
-// Quick reads one source, Deep joins many, Ultra compares several researchers and repeats.
-const curve=(x,y,X,Y)=>`<path class="l" d="M${x} ${y}C${(x+X)/2} ${y} ${(x+X)/2} ${Y} ${X} ${Y}"/>`,dot=(x,y,r,c)=>`<circle class="${c}" cx="${x}" cy="${y}" r="${r}"/>`;
+// Quick reads one source, Deep joins many, Ultra merges parallel researchers then patches in place after a Red-Team audit and narrow gap lookups.
+const curve=(x,y,X,Y)=>`<path class="l" d="M${x} ${y}C${(x+X)/2} ${y} ${(x+X)/2} ${Y} ${X} ${Y}"/>`,dash=(x,y,X,Y)=>`<path class="l" stroke-dasharray="3 2.5" d="M${x} ${y}C${(x+X)/2} ${y} ${(x+X)/2} ${Y} ${X} ${Y}"/>`,dot=(x,y,r,c)=>`<circle class="${c}" cx="${x}" cy="${y}" r="${r}"/>`;
 const deep=[6,18,30,42,54,66,78];
 document.getElementById("deep").innerHTML=deep.map(y=>curve(8,y,186,42)).join("")+deep.map(y=>dot(8,y,3.5,"s")).join("");
-let u="";for(const Y of [12,42,72]){for(const d of [-9,-3,3,9])u+=curve(6,Y+d,72,Y)+dot(6,Y+d,2.2,"s");u+=curve(72,Y,134,42)+dot(72,Y,4,"r")}
-document.getElementById("ultra").innerHTML='<path class="l" stroke-dasharray="3 3" d="M134 42C134 -8 72 -14 72 8"/>'+u+'<path class="l" d="M134 42H186"/>'+dot(134,42,5,"r");
+let u="";for(const Y of [14,42,70]){for(const d of [-7,0,7])u+=curve(6,Y+d,64,Y)+dot(6,Y+d,2.1,"s");u+=curve(64,Y,112,42)+dot(64,Y,3.6,"r")}
+document.getElementById("ultra").innerHTML=u+`<path class="l" d="M112 42H184"/>`+dash(112,42,132.5,15)+curve(139.5,15,158,42)+dash(112,42,132,69)+curve(134,64,158,42)+curve(134,74,158,42)+dot(112,42,4.5,"r")+dot(136,15,3.5,"v")+dot(134,64,2.2,"s")+dot(134,74,2.2,"s")+dot(158,42,4.5,"r");
 draw();
 </script>
 </body></html>
